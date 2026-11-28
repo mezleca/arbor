@@ -199,20 +199,14 @@ private:
 
 class OpenGLRasterTexture final : public Texture {
 public:
-    explicit OpenGLRasterTexture(plutovg_surface_t* surface) : m_surface(surface) {}
-
-    ~OpenGLRasterTexture() override {
-        plutovg_surface_destroy(m_surface);
-    }
-
-    OpenGLRasterTexture(const OpenGLRasterTexture&) = delete;
-    OpenGLRasterTexture& operator=(const OpenGLRasterTexture&) = delete;
+    explicit OpenGLRasterTexture(
+        std::unique_ptr<plutovg_surface_t, decltype(&plutovg_surface_destroy)> surface, std::string encoded = {}
+    )
+        : m_surface(std::move(surface)), m_encoded(std::move(encoded)), m_width(plutovg_surface_get_width(m_surface.get())),
+          m_height(plutovg_surface_get_height(m_surface.get())) {}
 
     ImVec2 size() const override {
-        return {
-            static_cast<float>(plutovg_surface_get_width(m_surface)),
-            static_cast<float>(plutovg_surface_get_height(m_surface)),
-        };
+        return {static_cast<float>(m_width), static_cast<float>(m_height)};
     }
 
     ImTextureID get(ImVec2) override {
@@ -226,16 +220,19 @@ public:
             return static_cast<ImTextureID>(existing->second);
         }
 
-        const GLuint texture = create_opengl_texture(
-            plutovg_surface_get_width(m_surface), plutovg_surface_get_height(m_surface), GL_BGRA,
-            plutovg_surface_get_data(m_surface)
-        );
+        if (!m_surface) {
+            m_surface.reset(plutovg_surface_load_from_image_data(m_encoded.data(), static_cast<int>(m_encoded.size())));
+            if (!m_surface) return {};
+        }
+
+        const GLuint texture = create_opengl_texture(m_width, m_height, GL_BGRA, plutovg_surface_get_data(m_surface.get()));
 
         // mipmaps suppress aliasing when raster images are drawn below their decoded size
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glGenerateMipmap(GL_TEXTURE_2D);
 
         m_textures.emplace(context, texture);
+        if (!m_encoded.empty()) m_surface.reset();
         return static_cast<ImTextureID>(texture);
     }
 
@@ -244,12 +241,14 @@ public:
     }
 
     TextureMemoryUsage memory_usage(ImGuiContext* context) const override {
-        const auto bytes =
-            static_cast<std::size_t>(plutovg_surface_get_stride(m_surface)) * plutovg_surface_get_height(m_surface);
+        std::size_t bytes = m_encoded.size();
+        if (m_surface) {
+            bytes += static_cast<std::size_t>(plutovg_surface_get_stride(m_surface.get())) * m_height;
+        }
         const auto copies = context == nullptr ? m_textures.size() : static_cast<std::size_t>(m_textures.contains(context));
         std::size_t gpu_bytes = 0;
-        int width = plutovg_surface_get_width(m_surface);
-        int height = plutovg_surface_get_height(m_surface);
+        int width = m_width;
+        int height = m_height;
         for (;;) {
             gpu_bytes += static_cast<std::size_t>(width) * height * 4U;
             if (width == 1 && height == 1) break;
@@ -260,7 +259,10 @@ public:
     }
 
 private:
-    plutovg_surface_t* m_surface = nullptr;
+    std::unique_ptr<plutovg_surface_t, decltype(&plutovg_surface_destroy)> m_surface;
+    std::string m_encoded;
+    int m_width;
+    int m_height;
     std::unordered_map<ImGuiContext*, GLuint> m_textures;
 };
 
@@ -419,13 +421,15 @@ std::unique_ptr<Texture> OpenGLTextureLoader::load(const std::filesystem::path& 
     }
 
     if (extension != ".svg") {
-        plutovg_surface_t* surface = plutovg_surface_load_from_image_file(location.string().c_str());
+        std::unique_ptr<plutovg_surface_t, decltype(&plutovg_surface_destroy)> surface(
+            plutovg_surface_load_from_image_file(location.string().c_str()), plutovg_surface_destroy
+        );
 
         if (surface == nullptr) {
             throw std::runtime_error(std::format("failed to load texture {}", location.string()));
         }
 
-        return std::make_unique<OpenGLRasterTexture>(surface);
+        return std::make_unique<OpenGLRasterTexture>(std::move(surface));
     }
 
     std::unique_ptr<lunasvg::Document> document = lunasvg::Document::loadFromFile(location.string());
@@ -438,13 +442,27 @@ std::unique_ptr<Texture> OpenGLTextureLoader::load(const std::filesystem::path& 
 }
 
 std::unique_ptr<Texture> OpenGLTextureLoader::load(std::string_view content, std::string) {
+    return load_content(content, nullptr);
+}
+
+std::unique_ptr<Texture> OpenGLTextureLoader::load_reclaimable(std::string content) {
+    return load_content(content, &content);
+}
+
+std::unique_ptr<Texture> OpenGLTextureLoader::load_content(std::string_view content, std::string* encoded) {
     if (is_gif(content)) {
         return std::make_unique<OpenGLGifTexture>(std::vector<uint8_t>(content.begin(), content.end()));
     }
 
     if (std::in_range<int>(content.size())) {
         if (auto* surface = plutovg_surface_load_from_image_data(content.data(), static_cast<int>(content.size()))) {
-            return std::make_unique<OpenGLRasterTexture>(surface);
+            std::unique_ptr<plutovg_surface_t, decltype(&plutovg_surface_destroy)> pixels(surface, plutovg_surface_destroy);
+            const auto decoded_size =
+                static_cast<std::size_t>(plutovg_surface_get_stride(surface)) * plutovg_surface_get_height(surface);
+            if (encoded && encoded->capacity() < decoded_size) {
+                return std::make_unique<OpenGLRasterTexture>(std::move(pixels), std::move(*encoded));
+            }
+            return std::make_unique<OpenGLRasterTexture>(std::move(pixels));
         }
     }
 

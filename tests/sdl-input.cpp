@@ -1003,10 +1003,17 @@ TEST_CASE("raster uploads include filtered mipmaps in their gpu budget", "[textu
     SdlVideoSession sdl({64.0f, 64.0f});
     ui_test::ImGuiContext context({64.0f, 64.0f});
     ui::OpenGLTextureLoader loader;
-    auto texture = loader.load(std::filesystem::path{ARBOR_ASSETS_DIR} / "images/tiny.jpg", "raster");
+    const auto path = std::filesystem::path{ARBOR_ASSETS_DIR} / "images/tiny.jpg";
+    std::ifstream file(path, std::ios::binary);
+    REQUIRE(file.is_open());
+    std::string encoded{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    const auto encoded_size = encoded.size();
+    auto texture = loader.load_reclaimable(std::move(encoded));
     REQUIRE(texture != nullptr);
+    CHECK(texture->memory_usage().cpu_bytes > encoded_size);
     const auto id = texture->get({32.0f, 32.0f});
     REQUIRE(id != 0);
+    CHECK(texture->memory_usage().cpu_bytes == encoded_size);
     CHECK(texture->get({16.0f, 16.0f}) == id);
     glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(id));
     GLint filter = 0;
@@ -1033,6 +1040,10 @@ TEST_CASE("raster uploads include filtered mipmaps in their gpu budget", "[textu
     CHECK(texture->memory_usage().gpu_bytes == bytes);
     texture->release_context(ImGui::GetCurrentContext());
     CHECK(texture->memory_usage().gpu_bytes == 0);
+    REQUIRE(texture->get({32.0f, 32.0f}) != 0);
+    CHECK(texture->memory_usage().cpu_bytes == encoded_size);
+    CHECK(texture->memory_usage().gpu_bytes == bytes);
+    texture->release_context(ImGui::GetCurrentContext());
     CHECK(glGetError() == GL_NO_ERROR);
 }
 
