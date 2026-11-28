@@ -1277,6 +1277,26 @@ TEST_CASE("blocked modal number sliders keep receiving sdl drag motion", "[input
     REQUIRE(value == outside_value);
 }
 
+TEST_CASE("waiting for SDL events dispatches the first event and drains the queue", "[input][regression]") {
+    SdlVideoSession sdl({320.0F, 240.0F});
+    ui::Runtime runtime;
+    ui::Surface surface(runtime, {.backend = make_sdl_backend(sdl)});
+    auto& backend = static_cast<ui::SdlBackend&>(surface.backend());
+    backend.process_events(surface);
+
+    SDL_Event quit{};
+    quit.type = SDL_EVENT_QUIT;
+    REQUIRE(SDL_PushEvent(&quit));
+    SDL_Event marker{};
+    marker.type = SDL_RegisterEvents(1);
+    REQUIRE(marker.type != 0);
+    REQUIRE(SDL_PushEvent(&marker));
+
+    CHECK(backend.process_events(surface, 100));
+    CHECK(surface.is_done());
+    CHECK_FALSE(SDL_HasEvent(marker.type));
+}
+
 TEST_CASE("debugger hotkey is received through the sdl backend", "[input][regression]") {
     SdlVideoSession sdl({320.0F, 240.0F});
     ui::Runtime runtime;

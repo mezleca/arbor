@@ -17,6 +17,8 @@ namespace ui {
 
         bool initialize() override;
         void process_events(Surface& surface) override;
+        /// waits up to timeout_ms for the first event, then dispatches all queued events. zero polls without waiting.
+        bool process_events(Surface& surface, int timeout_ms);
         void register_effects(EffectRegistry& effects) override;
         bool initialize_imgui() override;
         void shutdown_imgui() override;

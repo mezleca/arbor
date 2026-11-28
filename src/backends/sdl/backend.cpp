@@ -169,10 +169,21 @@ bool SdlBackend::initialize() {
 }
 
 void SdlBackend::process_events(Surface& surface) {
+    process_events(surface, 0);
+}
+
+bool SdlBackend::process_events(Surface& surface, int timeout_ms) {
     SDL_Event event;
-    while (SDL_PollEvent(&event)) {
+    bool received = timeout_ms > 0 && SDL_WaitEventTimeout(&event, timeout_ms);
+    if (received) {
         process_event(surface, event);
     }
+
+    while (SDL_PollEvent(&event)) {
+        process_event(surface, event);
+        received = true;
+    }
+    return received;
 }
 
 void SdlBackend::register_effects(EffectRegistry& effects) {
