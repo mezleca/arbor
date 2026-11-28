@@ -155,7 +155,6 @@ DropdownBody::DropdownBody(DropdownWidget& owner) : LayerContainer("body", Layer
     }
     m_owner.m_header->set_visible(false);
     m_owner.m_footer->set_visible(false);
-    rebuild_options();
 }
 
 void DropdownBody::on_layout() {
@@ -254,6 +253,7 @@ void DropdownWidget::open() {
         return;
     }
 
+    option_list();
     m_visibility = DropdownVisibility::Open;
     m_body->open_popup();
 
@@ -408,7 +408,7 @@ DropdownWidget& DropdownWidget::set_options(std::vector<DropdownOption> options)
     }
 
     m_options = std::move(options);
-    m_body->rebuild_options();
+    if (m_options_built) m_body->rebuild_options();
     invalidate_measure();
     return *this;
 }
@@ -440,10 +440,14 @@ Container& DropdownWidget::footer() {
 }
 
 Container& DropdownWidget::option_list() {
-    return *m_option_list;
+    return const_cast<Container&>(std::as_const(*this).option_list());
 }
 
 const Container& DropdownWidget::option_list() const {
+    if (!m_options_built) {
+        m_body->rebuild_options();
+        m_options_built = true;
+    }
     return *m_option_list;
 }
 

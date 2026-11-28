@@ -1504,6 +1504,7 @@ TEST_CASE("dropdown option replacements retain only the current live rows", "[Dr
     );
     dropdown.set_size({px(180.0F), px(32.0F)});
     dropdown.on_change([&changes] { ++changes; });
+    REQUIRE(dropdown.body().find("options")->children().empty());
     const uint64_t first_identity = dropdown.option_list().children().front()->identity();
     std::vector<DropdownOption> options{{"new first", "new-first"}, {"new second", "new-second"}};
 

@@ -116,5 +116,6 @@ namespace ui {
         DropdownVisibility m_visibility = DropdownVisibility::Closed;
         LabelPlacement m_label_placement = LabelPlacement::Above;
         ImVec2 m_label_spacing = {8.0F, 10.0F};
+        mutable bool m_options_built = false;
     };
 } // namespace ui
