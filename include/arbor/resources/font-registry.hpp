@@ -225,6 +225,8 @@ namespace ui {
         std::vector<FontSource> resolve(const FontRequest& request);
 
     private:
+        friend class Font;
+
         void ensure_loaded() {
             if (!m_loaded) {
                 refresh();
@@ -236,6 +238,7 @@ namespace ui {
         std::vector<FontFace> m_faces;
         std::vector<FontFamily> m_families;
         std::unordered_map<std::string, std::unique_ptr<Font>, StringHash, std::equal_to<>> m_assets;
+        std::unordered_map<ImGuiContext*, std::map<std::filesystem::path, FontFileData>> m_files;
         bool m_loaded = false;
     };
 } // namespace ui

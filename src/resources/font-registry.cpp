@@ -71,7 +71,7 @@ ImFont* Font::get(std::optional<FontWeight> weight, std::optional<FontSlant> sla
     }
 
     ImFontAtlas* atlas = ImGui::GetIO().Fonts;
-    auto& files = m_files[context];
+    auto& files = (m_registry ? m_registry->m_files : m_files)[context];
     ImFont* font = nullptr;
     for (const auto& source : variant.sources) {
         auto config = m_config;
@@ -137,6 +137,10 @@ void Font::unload() {
                         break;
                     }
                 }
+                if (source->FontDataOwnedByAtlas && m_registry) {
+                    auto& files = m_registry->m_files.at(context);
+                    std::erase_if(files, [source](const auto& entry) { return entry.second.data == source->FontData; });
+                }
             }
             atlas->RemoveFont(font);
         }
@@ -177,6 +181,7 @@ void FontRegistry::release_context(ImGuiContext* context) {
     for (const auto& [id, font] : m_assets) {
         font->release_context(context);
     }
+    m_files.erase(context);
 }
 
 Font* FontRegistry::add(std::string id, std::filesystem::path location) {

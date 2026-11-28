@@ -195,6 +195,11 @@ TEST_CASE("replacing a font releases old variants and refreshes inherited measur
     text.configure_all_styles([](Style& style) { style.font_size(32.0f); });
     ui_test::draw_surface(surface, 0.2f);
     family->get(FontWeight::Bold);
+    auto* alias = registry.add("alias", request);
+    REQUIRE(alias != nullptr);
+    auto* alias_font = alias->get();
+    REQUIRE(alias_font != nullptr);
+    REQUIRE(alias_font->Sources.front()->FontData == family->get()->Sources.front()->FontData);
     std::array<int, 2> source_counts{ImGui::GetIO().Fonts->Sources.Size, 0};
 
     for (int change = 1; change <= 4; ++change) {
@@ -204,6 +209,7 @@ TEST_CASE("replacing a font releases old variants and refreshes inherited measur
         surface.set_primary_font(family);
         surface.set_theme(surface.theme());
         CHECK(family->get() != previous);
+        CHECK(alias_font->IsGlyphInFont(U'M'));
         ui_test::draw_surface(surface, 0.2f);
         const int sources = ImGui::GetIO().Fonts->Sources.Size;
         if (change == 1) source_counts[1] = sources;
