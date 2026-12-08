@@ -54,6 +54,15 @@ bool TextWidget::empty() const {
     return m_text.str().empty();
 }
 
+bool TextWidget::text_overflows() const {
+    const auto allocation = layout().size();
+    if (empty() || allocation.x <= 0.0f || allocation.y <= 0.0f) return false;
+
+    const auto measured = measure_size(allocation);
+    // child window rounding can make a fitting line up to one native pixel larger than its box
+    return measured.x > allocation.x + 1.0f || measured.y > allocation.y + 1.0f;
+}
+
 TextWidget& TextWidget::set_text(std::string text) {
     if (m_text.set(std::move(text))) {
         invalidate_measure();

@@ -641,6 +641,29 @@ TEST_CASE("compact buttons keep their text when bottom borders clip the line", "
     CHECK(text_vertices > 0);
 }
 
+TEST_CASE("text reports overflow only when its allocated box cannot fit the content", "[TextWidget][layout]") {
+    Runtime runtime;
+    Surface surface = ui_test::make_surface(runtime);
+    auto& text = surface.root().add<TextWidget>("one two three four five six");
+    text.set_wrap_available();
+    bool overflows = false;
+
+    SECTION("wrapped text fits a tall box") {
+        text.set_size({px(50.0f), fit()});
+    }
+    SECTION("wrapped text exceeds a short box") {
+        text.set_size({px(50.0f), px(20.0f)});
+        overflows = true;
+    }
+    SECTION("short text fits the preview box") {
+        text.set_text("one").set_size({px(50.0f), px(20.0f)});
+    }
+
+    const auto context = ui_test::prepare_surface(surface, {320.0f, 240.0f});
+    ui_test::draw_surface(surface);
+    CHECK(text.text_overflows() == overflows);
+}
+
 TEST_CASE("wrapped ellipsis truncates the last visible line", "[TextWidget][render][regression]") {
     ui_test::ImGuiContext context({400.0F, 200.0F});
     ImGui::NewFrame();

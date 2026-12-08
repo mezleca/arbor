@@ -25,6 +25,8 @@ namespace ui {
         }
 
         bool empty() const;
+        /// checks the allocated content box after layout, ignoring ancestor clipping
+        bool text_overflows() const;
         TextWidget& set_text(std::string text);
         ImVec2 measure_size(ImVec2 allocation) const override;
 
