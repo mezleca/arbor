@@ -2,16 +2,6 @@
 
 A small ui framework built on top of [Dear ImGui](https://github.com/ocornut/imgui).
 
-arbor provides:
-- node tree's
-- layouts (containers)
-- tween (animator)
-- styling
-- input routing
-- custom widgets
-
-while keeping full compatibility with imgui internals.
-
 ## requirements
 
 - **C++23**
@@ -20,69 +10,4 @@ while keeping full compatibility with imgui internals.
 - **FreeType**
 - **Fontconfig ≥ 2.12** on Linux
 
-## usage
-
-```cmake
-set(ARBOR_BUILD_SDL ON)
-
-# use custom imgui (needs to be set BEFORE including arbor)
-set(ARBOR_IMGUI_DIR "...")
-
-add_subdirectory(vendor/arbor)
-target_link_libraries(my-app PRIVATE arbor::sdl)
-```
-
-```cpp
-#include <arbor/backends/sdl/backend.hpp>
-#include <arbor/runtime.hpp>
-#include <arbor/surface.hpp>
-#include <arbor/tree/node.hpp>
-#include <arbor/widgets/button.hpp>
-
-#include <SDL3/SDL.h>
-#include <memory>
-#include <utility>
-
-int main() {
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        return 1;
-    }
-
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_Window* window = SDL_CreateWindow("example", 900, 600, SDL_WINDOW_OPENGL);
-    if (window == nullptr) {
-        SDL_Quit();
-        return 1;
-    }
-
-    SDL_GLContext context = SDL_GL_CreateContext(window);
-    if (context == nullptr) {
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 1;
-    }
-
-    {
-        ui::Runtime runtime;
-        auto backend = std::make_unique<ui::SdlBackend>(window, context);
-        ui::Surface surface(runtime, {.backend = std::move(backend)});
-        surface.root().add<ui::ButtonWidget>("hello");
-
-        while (!surface.is_done()) {
-            surface.process_events();
-            surface.frame();
-        }
-    }
-
-    SDL_GL_DestroyContext(context);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-    return 0;
-}
-```
-
-<img src="https://github.com/mezleca/arbor/blob/main/assets/images/preview.png?raw=true" width="60%"/><br>
-
-see `examples/` for the complete demo.
+`examples/` includes the demo btw.
