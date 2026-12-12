@@ -20,12 +20,15 @@ void Painter::draw_full_frame(Rect rect, const ComputedStyle& style, ImColor bac
     }
 }
 
-void Painter::frame_surface(Rect rect, const ComputedStyle& style, const std::optional<Color>& background_override) const {
+void Painter::frame_surface(
+    Rect rect, const ComputedStyle& style, const std::optional<Color>& background_override,
+    const std::optional<Color>& border_override
+) const {
     const Rect native_rect = to_screen(rect);
     const float rounding = style.border_radius() * m_scale;
     const Color& background_color = background_override ? *background_override : style.background_color().value;
     ImColor background = color(background_color);
-    const Color& border_color = style.border_color().value;
+    const Color& border_color = border_override ? *border_override : style.border_color().value;
     const ImColor draw_border_color = color(border_color);
 
     if (m_effects != nullptr && background_color.gradient() != nullptr &&

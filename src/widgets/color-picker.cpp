@@ -105,7 +105,16 @@ public:
 
 private:
     void paint_surface(const PaintContext& context) const override {
-        context.painter.frame_surface(context.rect, context.style, m_owner.m_value.value());
+        std::optional<Color> border;
+        if (const auto* current_theme = theme(); current_theme != nullptr && enabled()) {
+            const auto input = subtree_input_state();
+            if (m_owner.is_open() || input.active) {
+                border = current_theme->accent_color;
+            } else if (input.hovered) {
+                border = current_theme->accent_hover_color;
+            }
+        }
+        context.painter.frame_surface(context.rect, context.style, m_owner.m_value.value(), border);
     }
 
     void click_event(UiEvent& event) override {
@@ -118,11 +127,6 @@ private:
             if (m_owner.native_popup_open()) return;
         }
         m_owner.open();
-    }
-
-    void input_state_changed() override {
-        StyledNode::input_state_changed();
-        if (m_owner.is_open()) set_visual_style(StyleType::ACTIVE);
     }
 
     ColorPickerWidget& m_owner;
@@ -183,27 +187,22 @@ private:
         set_size({fit(), fit()});
         set_spacing(theme.metrics.item_spacing.y);
 
-        configure_all_styles([&theme](Style& style) {
-            style.color(theme.text_color)
-                .background_color(theme.controls.background_color)
-                .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
-                .border_color(theme.controls.border_color)
-                .border_radius(theme.metrics.popup_rounding)
-                .padding({12.0F, 12.0F});
-        });
+        style()
+            .color(theme.text_color)
+            .background_color(theme.controls.background_color)
+            .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
+            .border_color(theme.controls.border_color)
+            .border_radius(theme.metrics.popup_rounding)
+            .padding({12.0F, 12.0F});
 
-        m_hex_input->configure_all_styles([&theme](Style& style) {
-            style.color(theme.text_color)
-                .background_color(theme.background_tertiary_color)
-                .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
-                .border_color(theme.controls.border_color)
-                .border_radius(theme.controls.rounding)
-                .padding(BoxInsets{theme.metrics.item_inner_spacing.x, theme.metrics.item_inner_spacing.y});
-        });
-        m_hex_input->style(StyleType::HOVER).border_color(theme.accent_hover_color);
-        m_hex_input->style(StyleType::ACTIVE).border_color(theme.accent_color);
-        m_hex_input->style(StyleType::FOCUS).border_color(theme.accent_color);
-        m_controls->configure_all_styles([](Style& style) { style.padding({}).border(BorderEdge{}); });
+        m_hex_input->style()
+            .color(theme.text_color)
+            .background_color(theme.background_tertiary_color)
+            .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
+            .border_color(theme.controls.border_color)
+            .border_radius(theme.controls.rounding)
+            .padding(BoxInsets{theme.metrics.item_inner_spacing.x, theme.metrics.item_inner_spacing.y});
+        m_controls->style().padding({}).border(BorderEdge{});
     }
 
     bool paint() override {
@@ -363,23 +362,16 @@ void ColorPickerWidget::apply_theme_defaults(const Theme& theme) {
     set_size({fit(), fit()});
     m_preview->set_size({px(preview_size.x), px(preview_size.y)});
 
-    configure_all_styles([&theme](Style& style) { style.font_size(theme.controls.font_size).padding({}); });
+    style().font_size(theme.controls.font_size).padding({});
 
-    m_label_node->configure_all_styles([&theme](Style& style) { style.color(theme.text_color); });
-    m_preview->configure_all_styles([&theme](Style& style) {
-        style.background_color(theme.controls.background_color)
-            .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
-            .border_color(theme.controls.border_color)
-            .border_radius(theme.controls.rounding)
-            .padding({})
-            .cursor(ImGuiMouseCursor_Hand);
-    });
-
-    m_preview->style(StyleType::HOVER).border_color(theme.accent_hover_color);
-    m_preview->style(StyleType::ACTIVE).border_color(theme.accent_color);
-    m_preview->style(StyleType::DISABLED).border_color(theme.border_color).cursor(ImGuiMouseCursor_NotAllowed);
-    m_label_node->style(StyleType::DISABLED).color(theme.text_secondary_color);
-    style(StyleType::DISABLED).cursor(ImGuiMouseCursor_NotAllowed);
+    m_label_node->style().color(theme.text_color);
+    m_preview->style()
+        .background_color(theme.controls.background_color)
+        .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
+        .border_color(theme.controls.border_color)
+        .border_radius(theme.controls.rounding)
+        .padding({})
+        .cursor(ImGuiMouseCursor_Hand);
 }
 
 bool ColorPickerWidget::set_color(const Color& color) {
@@ -400,13 +392,11 @@ void ColorPickerWidget::open() {
     m_open = true;
     m_popup->sync_hex();
     m_popup->open_popup();
-    m_preview->set_open_style(true);
 }
 
 void ColorPickerWidget::close() {
     m_open = false;
     m_popup->close_popup();
-    m_preview->set_open_style(false);
 }
 
 bool ColorPickerWidget::native_popup_open() const {

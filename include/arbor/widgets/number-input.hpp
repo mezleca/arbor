@@ -129,6 +129,8 @@ namespace ui {
 
         bool paint() override {
             const ComputedStyle& current_style = computed_style();
+            const auto* current_theme = theme();
+            const bool interactive = current_theme != nullptr && enabled();
             const float scale = dpi_scale();
             ImVec2 frame_padding = current_style.padding().window_padding();
             frame_padding.x *= scale;
@@ -141,6 +143,10 @@ namespace ui {
             ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, current_style.border_radius() * scale);
             ImGui::PushStyleColor(ImGuiCol_SliderGrab, m_owner.m_thumb_color.rgba());
             ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, m_owner.m_thumb_color.rgba());
+            if (interactive) {
+                ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, current_theme->controls.hover_color.rgba());
+                ImGui::PushStyleColor(ImGuiCol_FrameBgActive, current_theme->controls.active_color.rgba());
+            }
 
             ImGui::SetNextItemWidth(layout().size().x);
 
@@ -148,12 +154,12 @@ namespace ui {
                 m_owner.notify_change();
             }
 
-            set_interaction_style(ImGui::IsItemHovered(), ImGui::IsItemActive(), m_owner.input_state().focused);
             const Painter paint = painter();
             const Rect field = paint.to_logical(Rect{ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
-            paint.border(field, current_style, current_style.border_color().value);
+            const bool focused = interactive && (ImGui::IsItemActive() || m_owner.input_state().focused);
+            paint.border(field, current_style, focused ? current_theme->accent_color : current_style.border_color().value);
 
-            ImGui::PopStyleColor(2);
+            ImGui::PopStyleColor(interactive ? 4 : 2);
             ImGui::PopStyleVar(3);
             ImGui::PopID();
 
@@ -189,30 +195,15 @@ namespace ui {
     template <NumberInputType T>
     void NumberInputWidget<T>::apply_theme_defaults(const Theme& theme) {
         Container::apply_theme_defaults(theme);
-        const TransitionSpec transition{0.25F, easing::out_quad};
 
         m_thumb_color = theme.controls.mark_color;
         m_thumb_size = theme.controls.thumb_size;
         m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
 
         update_label_layout();
-        configure_all_styles([&theme](Style& style) {
-            style.font_size(theme.controls.font_size).padding({}).border(BorderEdge{0.0f, BorderType::None});
-        });
+        style().font_size(theme.controls.font_size).padding({}).border(BorderEdge{0.0f, BorderType::None});
 
-        m_field->configure_all_styles([&theme, transition](Style& style) { style.control(theme, transition); });
-        m_field->style(StyleType::HOVER).background_color(theme.controls.hover_color, transition);
-        m_field->style(StyleType::ACTIVE)
-            .background_color(theme.controls.active_color, transition)
-            .border_color(theme.accent_color, transition);
-
-        m_field->style(StyleType::FOCUS).border_color(theme.accent_color);
-        m_field->style(StyleType::DISABLED)
-            .color(theme.text_secondary_color)
-            .background_color(theme.background_secondary_color)
-            .border_color(theme.border_color);
-
-        style(StyleType::DISABLED).cursor(ImGuiMouseCursor_NotAllowed);
+        m_field->style().control(theme);
     }
 
     template <NumberInputType T>

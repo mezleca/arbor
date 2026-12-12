@@ -13,14 +13,12 @@
 
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -95,7 +93,6 @@ static constexpr ImVec2 ALIGNMENTS[] = {
     Anchor::CenterRight, Anchor::BottomLeft, Anchor::BottomCenter, Anchor::BottomRight,
 };
 
-static constexpr const char* STYLE_NAMES[] = {"all", "default", "hover", "active", "focus", "disabled"};
 static constexpr const char* BORDER_STYLE_NAMES[] = {"solid", "dashed", "dotted", "none"};
 static constexpr const char* BOX_SIZING_NAMES[] = {"content-box", "border-box"};
 static constexpr const char* OVERFLOW_NAMES[] = {"visible", "hidden", "clip"};
@@ -214,16 +211,6 @@ static void draw_property_value(std::string_view label, std::string_view format,
     ImGui::TextDisabled("%s", value.c_str());
 }
 
-template <typename Apply>
-static void apply_to_styles(Style& style, std::span<Style*> targets, Apply&& apply) {
-    apply(style);
-    for (Style* target : targets) {
-        if (target != nullptr && target != &style) {
-            apply(*target);
-        }
-    }
-}
-
 void Debugger::end_property_section() {
     if (!m_property_section_open) {
         return;
@@ -299,10 +286,6 @@ static bool draw_labeled_input(std::string_view label, DrawInput draw_input, ImV
     pop_input_style();
     ImGui::PopID();
     return changed;
-}
-
-static bool draw_text_input(std::string_view label, std::string& value) {
-    return draw_labeled_input(label, [&value] { return ImGui::InputText("##value", &value); });
 }
 
 static bool draw_color_input(std::string_view label, ImVec4& value) {
@@ -452,14 +435,13 @@ Debugger::Debugger(Surface& target)
 
 void Debugger::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
-    configure_all_styles([&theme](Style& style) {
-        style.color(theme.text_color)
-            .background_color(theme.background_secondary_color)
-            .border_color(theme.controls.border_color)
-            .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
-            .border_radius(0.0F)
-            .padding({WINDOW_PADDING, WINDOW_PADDING});
-    });
+    style()
+        .color(theme.text_color)
+        .background_color(theme.background_secondary_color)
+        .border_color(theme.controls.border_color)
+        .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
+        .border_radius(0.0F)
+        .padding({WINDOW_PADDING, WINDOW_PADDING});
 }
 
 bool Debugger::paint() {
@@ -495,8 +477,6 @@ void Debugger::set_target(Node* target) {
     m_target_was_flow_position = target != nullptr && target->layout().in_flow();
     m_select_properties = target != nullptr;
     m_profile_state->valid = false;
-
-    m_inspected_style = 0;
 
     if (m_node_target == nullptr) {
         m_highlight_valid = false;
@@ -1212,103 +1192,11 @@ void Debugger::render_layout_properties() {
     edit_anchor("origin (node)", "origin point", &Placement::origin);
 }
 
-void Debugger::render_style_variables(Style& style, std::span<Style*> all_styles) {
-    StyleVariableStore& variables = style.variables();
-    m_variable_names.clear();
-
-    const auto collect_names = [this](Style& candidate) {
-        for (const auto& [name, value] : candidate.variables()) {
-            m_variable_names.push_back(name);
-        }
-    };
-
-    collect_names(style);
-    for (Style* candidate : all_styles) {
-        if (candidate != nullptr && candidate != &style) {
-            collect_names(*candidate);
-        }
-    }
-
-    std::ranges::sort(m_variable_names);
-    m_variable_names.erase(std::unique(m_variable_names.begin(), m_variable_names.end()), m_variable_names.end());
-
-    if (m_variable_names.empty()) {
-        return;
-    }
-
-    draw_property_section("variables");
-    for (const std::string& name : m_variable_names) {
-        StyleValue* variable = variables.find(name);
-        if (variable == nullptr) {
-            for (Style* candidate : all_styles) {
-                if (candidate == nullptr) {
-                    continue;
-                }
-
-                variable = candidate->variables().find(name);
-                if (variable != nullptr) {
-                    break;
-                }
-            }
-        }
-
-        if (variable == nullptr) {
-            continue;
-        }
-
-        const auto apply_variable = [&style, all_styles, &name](auto value) {
-            apply_to_styles(style, all_styles, [&name, &value](Style& target) { target.variables().set(name, value); });
-        };
-
-        std::visit(
-            [&](auto& value) {
-                using ValueType = std::decay_t<decltype(value)>;
-                if constexpr (std::is_same_v<ValueType, FloatValue>) {
-                    float current = value.value;
-                    if (draw_number_input(name, &current, 1, 0.01F)) {
-                        apply_variable(FloatValue{current});
-                    }
-                } else if constexpr (std::is_same_v<ValueType, IntValue>) {
-                    int current = value.value;
-                    if (draw_number_input(name, &current)) {
-                        apply_variable(IntValue{current});
-                    }
-                } else if constexpr (std::is_same_v<ValueType, BoolValue>) {
-                    bool current = value.value;
-                    if (draw_labeled_input(name, [&current] { return ImGui::Checkbox("##value", &current); })) {
-                        apply_variable(BoolValue{current});
-                    }
-                } else if constexpr (std::is_same_v<ValueType, StringValue>) {
-                    std::string current = value.value;
-                    if (draw_text_input(name, current)) {
-                        apply_variable(StringValue{std::move(current)});
-                    }
-                } else if constexpr (std::is_same_v<ValueType, ColorValue>) {
-                    ImVec4 current = value.value.rgba();
-                    if (draw_color_input(name, current)) {
-                        apply_variable(ColorValue{ImColor{current}});
-                    }
-                } else if constexpr (std::is_same_v<ValueType, Vec2Value>) {
-                    ImVec2 current = value.value;
-                    if (draw_number_input(name, &current.x, 2, 0.01F)) {
-                        apply_variable(Vec2Value{current});
-                    }
-                }
-            },
-            *variable
-        );
-    }
-}
-
-void Debugger::render_style_controls(Style& style, bool is_line, std::span<Style*> all_styles) {
-    const auto apply = [&style, all_styles](auto&& update) {
-        apply_to_styles(style, all_styles, std::forward<decltype(update)>(update));
-    };
-
-    const auto edit_color = [&](std::string_view label, const ColorValue& value, Style& (Style::*setter)(Color, TransitionSpec)) {
+void Debugger::render_style_controls(Style& style, bool is_line) {
+    const auto edit_color = [&](std::string_view label, const ColorValue& value, Style& (Style::*setter)(Color)) {
         ImVec4 color = value.get();
         if (draw_color_input(label, color)) {
-            apply([&](Style& target) { (target.*setter)(ImColor{color}, {}); });
+            (style.*setter)(ImColor{color});
         }
     };
 
@@ -1316,26 +1204,25 @@ void Debugger::render_style_controls(Style& style, bool is_line, std::span<Style
 
     float alpha = style.alpha();
     if (draw_number_input("alpha", &alpha, 1, 0.01F, 0.0F, 1.0F)) {
-        apply([alpha](Style& target) { target.alpha(alpha); });
+        style.alpha(alpha);
     }
 
     float thickness = style.border_thickness();
     if (draw_number_input("border thickness", &thickness, 1, 0.1F, 0.0F, 16.0F)) {
-        apply([thickness](Style& target) { target.border_thickness(thickness); });
+        style.border_thickness(thickness);
     }
 
     if (!is_line) {
         edit_color("background", style.background_color(), &Style::background_color);
         edit_color("border color", style.border_color(), &Style::border_color);
 
-        const auto edit_border = [&](const char* label, BorderEdge edge,
-                                     Style& (Style::*setter)(float, BorderType, TransitionSpec)) {
+        const auto edit_border = [&](const char* label, BorderEdge edge, Style& (Style::*setter)(float, BorderType)) {
             ImGui::PushID(label);
             const bool size_changed = draw_number_input(label, &edge.size, 1, 0.1F, 0.0F, 128.0F);
             int type = static_cast<int>(edge.type);
             const bool type_changed = draw_inline_combo("type", type, BORDER_STYLE_NAMES, IM_ARRAYSIZE(BORDER_STYLE_NAMES));
             if (size_changed || type_changed) {
-                apply([edge, type, setter](Style& target) { (target.*setter)(edge.size, static_cast<BorderType>(type), {}); });
+                (style.*setter)(edge.size, static_cast<BorderType>(type));
             }
             ImGui::PopID();
         };
@@ -1346,71 +1233,71 @@ void Debugger::render_style_controls(Style& style, bool is_line, std::span<Style
 
         float radius = style.border_radius();
         if (draw_number_input("border radius", &radius, 1, 0.1F, 0.0F, 64.0F)) {
-            apply([radius](Style& target) { target.border_radius(radius); });
+            style.border_radius(radius);
         }
 
         int blur = style.blur();
         if (draw_number_input("blur", &blur, 1, 1.0F, 0, MAX_BLUR_STRENGTH)) {
-            apply([blur](Style& target) { target.blur(blur); });
+            style.blur(blur);
         }
 
         BoxShadow shadow = style.box_shadow();
         if (draw_number_input("shadow offset", &shadow.offset.x, 2, 0.1F)) {
-            apply([shadow](Style& target) { target.box_shadow(shadow); });
+            style.box_shadow(shadow);
         }
 
         if (draw_slider("shadow blur", &shadow.blur, 0.0F, 256.0F)) {
-            apply([shadow](Style& target) { target.box_shadow(shadow); });
+            style.box_shadow(shadow);
         }
 
         if (draw_slider("shadow spread", &shadow.spread, -128.0F, 256.0F)) {
-            apply([shadow](Style& target) { target.box_shadow(shadow); });
+            style.box_shadow(shadow);
         }
 
         ImVec4 shadow_color = shadow.color.rgba();
         if (draw_color_input("shadow color", shadow_color)) {
             shadow.color = shadow_color;
-            apply([shadow](Style& target) { target.box_shadow(shadow); });
+            style.box_shadow(shadow);
         }
 
         BoxInsets padding = style.padding();
         if (draw_number_input("padding (left/top/right/bottom)", &padding.left, 4, 0.1F, 0.0F, 128.0F)) {
-            apply([padding](Style& target) { target.padding(padding); });
+            style.padding(padding);
         }
 
         int box_sizing = static_cast<int>(style.box_sizing());
         if (draw_inline_combo("box sizing", box_sizing, BOX_SIZING_NAMES, IM_ARRAYSIZE(BOX_SIZING_NAMES))) {
-            apply([box_sizing](Style& target) { target.box_sizing(static_cast<BoxSizing>(box_sizing)); });
+            style.box_sizing(static_cast<BoxSizing>(box_sizing));
         }
 
         int overflow = static_cast<int>(style.overflow());
         if (draw_inline_combo("overflow", overflow, OVERFLOW_NAMES, IM_ARRAYSIZE(OVERFLOW_NAMES))) {
-            apply([overflow](Style& target) { target.overflow(static_cast<Overflow>(overflow)); });
+            style.overflow(static_cast<Overflow>(overflow));
         }
 
         BoxInsets margin = style.margin();
         if (draw_number_input("margin (left/top/right/bottom)", &margin.left, 4, 0.1F, 0.0F, 128.0F)) {
-            apply([margin](Style& target) { target.margin(margin); });
+            style.margin(margin);
         }
 
         float scrollbar_size = style.scrollbar_size();
         if (draw_number_input("scrollbar size", &scrollbar_size, 1, 0.1F, 0.0F, 64.0F)) {
-            apply([scrollbar_size](Style& target) { target.scrollbar_size(scrollbar_size); });
+            style.scrollbar_size(scrollbar_size);
         }
 
         float scrollbar_rounding = style.scrollbar_rounding();
         if (draw_number_input("scrollbar rounding", &scrollbar_rounding, 1, 0.1F, 0.0F, 64.0F)) {
-            apply([scrollbar_rounding](Style& target) { target.scrollbar_rounding(scrollbar_rounding); });
+            style.scrollbar_rounding(scrollbar_rounding);
         }
 
         float scrollbar_grab_size = style.scrollbar_minimum_grab_size();
         if (draw_number_input("scrollbar grab size", &scrollbar_grab_size, 1, 0.1F, 1.0F, 64.0F)) {
-            apply([scrollbar_grab_size](Style& target) { target.scrollbar_minimum_grab_size(scrollbar_grab_size); });
+            style.scrollbar_minimum_grab_size(scrollbar_grab_size);
         }
 
         float scrollbar_grab_rounding = style.scrollbar_grab_rounding();
         if (draw_number_input("scrollbar grab rounding", &scrollbar_grab_rounding, 1, 0.1F, 0.0F, 64.0F)) {
-            apply([scrollbar_grab_rounding](Style& target) { target.scrollbar_grab_rounding(scrollbar_grab_rounding); });
+            style.scrollbar_grab_rounding(scrollbar_grab_rounding);
         }
 
         edit_color("scrollbar background", style.scrollbar_background_color(), &Style::scrollbar_background_color);
@@ -1461,26 +1348,7 @@ void Debugger::render_style_properties() {
 
     draw_property_section("style");
 
-    int style_index = m_inspected_style;
-    if (draw_inline_combo("state", style_index, STYLE_NAMES, IM_ARRAYSIZE(STYLE_NAMES))) {
-        m_inspected_style = style_index;
-    }
-
-    const bool all_styles = style_index == 0;
-    const int selected_style = std::clamp(style_index - 1, 0, static_cast<int>(StyleType::COUNT) - 1);
-    Style& style = styled->style(static_cast<StyleType>(selected_style));
-
-    std::array<Style*, static_cast<std::size_t>(StyleType::COUNT)> style_targets{};
-    std::span<Style*> all_style_targets;
-    if (all_styles) {
-        for (std::size_t index = 0; index < style_targets.size(); ++index) {
-            style_targets[index] = &styled->style(static_cast<StyleType>(index));
-        }
-        all_style_targets = std::span<Style*>(style_targets);
-    }
-
-    render_style_controls(style, styled->type_name() == "Line", all_style_targets);
-    render_style_variables(style, all_style_targets);
+    render_style_controls(styled->style(), styled->type_name() == "Line");
     render_decoration_properties(*styled);
 }
 

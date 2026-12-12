@@ -83,7 +83,7 @@ void StyledNode::surface_changed() {
 }
 
 StyledNode& StyledNode::set_font(FontReference font, float size) {
-    configure_all_styles([font, size](Style& style) { style.font(font).font_size(size); });
+    style().font(font).font_size(size);
     return *this;
 }
 
@@ -269,47 +269,30 @@ void StyledNode::advance_frame_state(float dt) {
 }
 
 void StyledNode::input_state_changed() {
-    const InputState input = subtree_input_state();
-    set_interaction_style(input.hovered, input.active, input.focused);
-    if (enabled()) update_cursor();
-}
+    if (!enabled()) return;
 
-void StyledNode::disabled_changed() {
-    if (!enabled()) {
-        m_state.set_style(StyleType::DISABLED);
-        return;
-    }
-
-    const InputState input = subtree_input_state();
-    m_state.set_item_state(input.hovered, input.active, input.focused);
-}
-
-void StyledNode::set_open_style(bool open) {
-    if (open) {
-        set_visual_style(StyleType::ACTIVE);
-        return;
-    }
-
-    set_interaction_style(input_state().hovered, input_state().active, input_state().focused);
+    update_cursor();
 }
 
 void StyledNode::update_cursor() {
     if (ImGui::GetCurrentContext() == nullptr) return;
 
     if (!enabled()) {
+        if (!has_input_mode()) return;
         const Rect rect = layout().visual_rect();
         if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) || !ImGui::IsMouseHoveringRect(rect.min, rect.max)) {
             return;
         }
-    } else if (!input_state().hovered) {
+        ImGui::SetMouseCursor(style().cursor() == ImGuiMouseCursor_Arrow ? ImGuiMouseCursor_Arrow : ImGuiMouseCursor_NotAllowed);
         return;
     }
+    if (!input_state().hovered) return;
 
     for (const Node* node = this; node != nullptr; node = node->parent()) {
         const auto* styled = dynamic_cast<const StyledNode*>(node);
         if (styled == nullptr) continue;
 
-        const ImGuiMouseCursor cursor = styled->style(styled->style_type()).cursor();
+        const ImGuiMouseCursor cursor = styled->style().cursor();
         if (cursor != ImGuiMouseCursor_None) {
             ImGui::SetMouseCursor(cursor);
             return;

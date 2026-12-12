@@ -10,7 +10,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 struct ImGuiWindow;
@@ -25,42 +24,17 @@ namespace ui {
         }
 
         /// edits configured values, never the transition or animation snapshot.
-        Style& style(StyleType type = StyleType::DEFAULT) {
-            return m_state.style(type);
+        Style& style() {
+            return m_state.style();
         }
 
-        const Style& style(StyleType type = StyleType::DEFAULT) const {
-            return m_state.style(type);
+        const Style& style() const {
+            return m_state.style();
         }
 
         const ComputedStyle& computed_style() const {
             return m_state.computed_style();
         }
-
-        template <typename Func>
-        StyledNode& configure_all_styles(Func&& func) {
-            m_state.configure_all_styles(std::forward<Func>(func));
-            return *this;
-        }
-
-        StyleType style_type() const {
-            return m_state.style_type();
-        }
-
-        void set_visual_style(StyleType type) {
-            if (type == StyleType::DISABLED) {
-                set_enabled(false);
-            } else if (enabled()) {
-                m_state.set_style(type);
-            }
-        }
-
-        void set_interaction_style(bool hovered, bool active, bool focused = false) {
-            if (enabled()) m_state.set_item_state(hovered, active, focused);
-        }
-
-        /// selects the active style while open and restores the hovered, active or focused style when closed.
-        void set_open_style(bool open);
 
         StyleAnimationSequence animate() {
             return m_state.animate();
@@ -147,7 +121,6 @@ namespace ui {
 
         void advance_frame_state(float dt) final;
         void input_state_changed() override;
-        void disabled_changed() override;
         void draw_before() override;
         void draw_after() override;
 
@@ -157,7 +130,6 @@ namespace ui {
             return computed_style().box_sizing();
         }
 
-        /// applies the size request to every style state, preserving the previous set_size behavior.
         void request_size(LayoutSize size) override;
 
         /// adds padding and borders to the content measurement, keeping at least one configured text line in height.

@@ -63,7 +63,10 @@ namespace ui {
         void frame(Rect rect, const ComputedStyle& style, const std::optional<Color>& background = {}) const;
 
         /// paints background and border after a container has emitted effects with its ancestor clip.
-        void frame_surface(Rect rect, const ComputedStyle& style, const std::optional<Color>& background = {}) const;
+        void frame_surface(
+            Rect rect, const ComputedStyle& style, const std::optional<Color>& background = {},
+            const std::optional<Color>& border = {}
+        ) const;
         void blur(Rect rect, const ComputedStyle& style) const;
         void shadow(Rect rect, const ComputedStyle& style) const;
         void border(Rect rect, const ComputedStyle& style, const Color& source) const;

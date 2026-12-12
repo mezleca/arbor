@@ -7,6 +7,43 @@
 
 using namespace ui;
 
+class ui::CheckboxFrame final : public Container {
+public:
+    explicit CheckboxFrame(const CheckboxWidget& owner) : Container("frame", "Box"), m_owner(owner) {
+        set_input_mode(InputMode::None);
+        set_size({grow(), grow()});
+    }
+
+    void flash() {
+        animator().animate().to(m_feedback, 1.0f).to(m_feedback, 0.0f, {0.16f, easing::out_quad});
+    }
+
+private:
+    void paint_surface(const PaintContext& context) const override {
+        const auto* current_theme = theme();
+        if (current_theme == nullptr || !m_owner.enabled()) {
+            Container::paint_surface(context);
+            return;
+        }
+
+        const auto& controls = current_theme->controls;
+        const auto input = m_owner.input_state();
+        if (input.active) {
+            context.painter.frame_surface(context.rect, context.style, controls.active_color, current_theme->accent_color);
+            return;
+        }
+
+        const Color& base = input.hovered ? controls.hover_color : context.style.background_color().value;
+        const std::optional<Color> border = input.hovered ? std::optional{current_theme->accent_hover_color} : std::nullopt;
+        context.painter.frame_surface(
+            context.rect, context.style, interpolate_color(base, controls.active_color, m_feedback), border
+        );
+    }
+
+    const CheckboxWidget& m_owner;
+    float m_feedback = 0.0f;
+};
+
 CheckboxWidget::CheckboxWidget(WidgetValue<bool> value, std::string label, LabelPlacement placement, std::string id)
     : Widget(std::move(id), StackDirection::Horizontal, "Checkbox"), m_value(value) {
     set_size({fit(), fit()});
@@ -16,9 +53,7 @@ CheckboxWidget::CheckboxWidget(WidgetValue<bool> value, std::string label, Label
     m_box_node = &add<Container>("box", "Box");
     m_box_node->set_input_mode(InputMode::None);
     m_box_node->set_size({px(m_box_size), px(m_box_size)});
-    m_frame_node = &m_box_node->add<Container>("frame", "Box");
-    m_frame_node->set_input_mode(InputMode::None);
-    m_frame_node->set_size({grow(), grow()});
+    m_frame_node = &m_box_node->add<CheckboxFrame>(*this);
     m_fill_node = &m_frame_node->add<BoxWidget>("fill", LayoutSize{grow(), grow()});
     m_label_node = &add<TextWidget>("");
     set_label(std::move(label), placement);
@@ -29,26 +64,15 @@ void CheckboxWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
     m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
     set_spacing(m_label_placement == LabelPlacement::Inline ? m_label_spacing.x : m_label_spacing.y);
-    m_label_node->configure_all_styles([&theme](Style& style) { style.color(theme.text_color).padding({0.0F, 2.0F}); });
+    m_label_node->style().color(theme.text_color).padding({0.0F, 2.0F});
 
-    configure_all_styles([&theme](Style& style) {
-        style.color(theme.text_color).font_size(theme.controls.font_size).padding({4.0f, 4.0f});
-    });
+    style().color(theme.text_color).font_size(theme.controls.font_size).padding({4.0f, 4.0f});
 
     m_frame_border_thickness = theme.controls.border_thickness;
     m_rounding = theme.controls.rounding;
-    m_frame_node->configure_all_styles([&theme](Style& style) { style.control(theme); });
+    m_frame_node->style().control(theme);
 
-    m_fill_node->configure_all_styles([&theme](Style& style) {
-        style.background_color(theme.controls.mark_color).border(BorderEdge{0.0F, BorderType::None});
-    });
-
-    m_frame_node->style(StyleType::HOVER).background_color(theme.controls.hover_color).border_color(theme.accent_hover_color);
-    m_frame_node->style(StyleType::ACTIVE).background_color(theme.controls.active_color).border_color(theme.accent_color);
-    m_frame_node->style(StyleType::DISABLED).background_color(theme.background_secondary_color).border_color(theme.border_color);
-    m_fill_node->style(StyleType::DISABLED).background_color(theme.text_secondary_color);
-    m_label_node->style(StyleType::DISABLED).color(theme.text_secondary_color);
-    style(StyleType::DISABLED).cursor(ImGuiMouseCursor_NotAllowed);
+    m_fill_node->style().background_color(theme.controls.mark_color).border(BorderEdge{0.0F, BorderType::None});
 
     update_shape();
 }
@@ -84,10 +108,7 @@ void CheckboxWidget::click_event(UiEvent& event) {
         return;
     }
 
-    m_frame_node->animate()
-        .to(StyleAnimationProperty::BackgroundColor, m_frame_node->style(StyleType::ACTIVE).background_color().value)
-        .then(0.04F)
-        .release(StyleAnimationProperty::BackgroundColor, {0.12F, easing::out_quad});
+    m_frame_node->flash();
 }
 
 CheckboxWidget& CheckboxWidget::set_type(CheckboxType type) {
@@ -113,7 +134,7 @@ CheckboxWidget& CheckboxWidget::set_box_size(float size) {
 }
 
 CheckboxWidget& CheckboxWidget::set_mark_color(const Color& color) {
-    m_fill_node->configure_all_styles([&color](Style& style) { style.background_color(color); });
+    m_fill_node->style().background_color(color);
     return *this;
 }
 
@@ -141,13 +162,6 @@ const TextWidget& CheckboxWidget::label() const {
     return *m_label_node;
 }
 
-void CheckboxWidget::input_state_changed() {
-    Container::input_state_changed();
-    const InputState& state = input_state();
-    m_frame_node->set_interaction_style(state.hovered, state.active, state.focused);
-    m_fill_node->set_interaction_style(state.hovered, state.active, state.focused);
-}
-
 void CheckboxWidget::on_update(float) {
     m_fill_node->set_visible(m_value.value());
 }
@@ -163,10 +177,10 @@ CheckboxWidget& CheckboxWidget::set_label_clickable(bool clickable) {
 
 void CheckboxWidget::update_shape() {
     const float radius = m_type == CheckboxType::Radio ? m_box_size * 0.5F : std::min(m_rounding, m_box_size * 0.5F);
-    m_frame_node->configure_all_styles([radius](Style& style) { style.border_radius(radius); });
-    m_fill_node->configure_all_styles([radius](Style& style) { style.border_radius(radius); });
+    m_frame_node->style().border_radius(radius);
+    m_fill_node->style().border_radius(radius);
 
     const float fill_size = m_box_size * 0.60F;
     const float inset = std::max(0.0F, ((m_box_size - fill_size) * 0.5F) - m_frame_border_thickness);
-    m_frame_node->configure_all_styles([inset](Style& style) { style.padding({inset, inset}); });
+    m_frame_node->style().padding({inset, inset});
 }

@@ -6,10 +6,6 @@ float ui::interpolate_value(float start, float target, float progress) {
     return std::lerp(start, target, progress);
 }
 
-int ui::interpolate_value(int start, int target, float progress) {
-    return static_cast<int>(std::lround(std::lerp(static_cast<float>(start), static_cast<float>(target), progress)));
-}
-
 ImVec2 ui::interpolate_value(ImVec2 start, ImVec2 target, float progress) {
     return {std::lerp(start.x, target.x, progress), std::lerp(start.y, target.y, progress)};
 }

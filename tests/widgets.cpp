@@ -270,7 +270,7 @@ TEST_CASE("text input hover and focus are limited to its field", "[TextInputWidg
     UiEvent move = ui_test::pointer_event(EventType::PointerMove, label_center);
     router.dispatch(move);
     REQUIRE_FALSE(input.input_state().hovered);
-    REQUIRE(field->style_type() == StyleType::DEFAULT);
+    REQUIRE(field->computed_style().background_color().value == surface.theme().controls.background_color);
 
     UiEvent press = ui_test::pointer_event(EventType::PointerDown, label_center);
     router.dispatch(press);
@@ -279,13 +279,15 @@ TEST_CASE("text input hover and focus are limited to its field", "[TextInputWidg
     move = ui_test::pointer_event(EventType::PointerMove, field_center);
     router.dispatch(move);
     REQUIRE(input.input_state().hovered);
-    REQUIRE(field->style_type() == StyleType::HOVER);
+    field->update(0.25f);
+    REQUIRE(field->computed_style().background_color().value == surface.theme().controls.hover_color);
     REQUIRE_FALSE(input.input_state().focused);
 
     press = ui_test::pointer_event(EventType::PointerDown, field_center);
     router.dispatch(press);
     REQUIRE(input.input_state().focused);
-    REQUIRE(field->style_type() == StyleType::ACTIVE);
+    field->update(0.25f);
+    REQUIRE(field->computed_style().border_color().value == surface.theme().accent_color);
 }
 
 TEST_CASE("text input separates edits and submission and reloads active values", "[TextInputWidget][input][regression]") {
@@ -581,13 +583,13 @@ TEST_CASE("text measurement follows style insets animation and line height", "[T
     Runtime runtime;
     ui::Surface surface = ui_test::make_surface(runtime);
     TextWidget text("padded text");
-    text.configure_all_styles([](Style& style) { style.padding({}); });
+    text.style().padding({});
     const auto surface_context = ui_test::prepare_surface(surface, {400.0F, 180.0F});
     surface.begin_frame();
     ImVec2 expected = ImGui::CalcTextSize("padded text");
 
     SECTION("padding and borders") {
-        text.configure_all_styles([](Style& style) { style.padding({5.0F, 3.0F}).border(BorderEdge{1.0F, BorderType::Solid}); });
+        text.style().padding({5.0F, 3.0F}).border(BorderEdge{1.0F, BorderType::Solid});
         expected.x += 12.0F;
         expected.y += 8.0F;
     }
@@ -598,7 +600,7 @@ TEST_CASE("text measurement follows style insets animation and line height", "[T
     }
     SECTION("line height") {
         text.set_text("first line\nsecond line");
-        text.configure_all_styles([](Style& style) { style.line_height(1.5F); });
+        text.style().line_height(1.5F);
         expected = ImGui::CalcTextSize("first line\nsecond line");
         expected.y *= 1.5F;
     }
@@ -619,16 +621,14 @@ TEST_CASE("compact buttons keep their text when bottom borders clip the line", "
     tabs.set_size({px(300), fit()});
     auto& button = tabs.add<ButtonWidget>("properties");
     button.set_text_overflow(TextOverflow::Ellipsis);
-    button.configure_all_styles([](Style& style) {
-        style.padding({}).font_size(25).color(rgb(27, 194, 67)).overflow(Overflow::Hidden);
-        style.background_color(rgba(0, 0, 0, 0)).border(BorderEdge{0, BorderType::None}).border_color(rgb(100, 100, 100));
-    });
+    button.style().padding({}).font_size(25).color(rgb(27, 194, 67)).overflow(Overflow::Hidden);
+    button.style().background_color(rgba(0, 0, 0, 0)).border(BorderEdge{0, BorderType::None}).border_color(rgb(100, 100, 100));
     const auto context = ui_test::prepare_surface(surface, {400, 200});
     SECTION("button border") {
-        button.configure_all_styles([](Style& style) { style.border_bottom(1.5F); });
+        button.style().border_bottom(1.5F);
     }
     SECTION("tab bar border") {
-        tabs.configure_all_styles([](Style& style) { style.border_bottom(1.5F); });
+        tabs.style().border_bottom(1.5F);
     }
     ui_test::draw_surface(surface);
 
@@ -803,6 +803,8 @@ TEST_CASE("click feedback preserves unrelated overrides without remeasurement", 
 
         using ButtonWidget::dispatch_event;
 
+        using ButtonWidget::frame_background;
+
         int measurements = 0;
 
     private:
@@ -819,8 +821,8 @@ TEST_CASE("click feedback preserves unrelated overrides without remeasurement", 
     ui_test::draw_node(button, "feedback-measure-test");
     const int measurements = button.measurements;
 
-    button.configure_all_styles([](Style& style) { style.color(rgb(255, 0, 0)).alpha(0.7F); });
-    button.style(StyleType::ACTIVE).background_color(rgb(200, 100, 50));
+    button.style().color(rgb(255, 0, 0)).alpha(0.7F);
+    button.set_highlight_color(rgb(200, 100, 50));
     int clicks = 0;
     button.on_click([&] {
         ++clicks;
@@ -831,7 +833,15 @@ TEST_CASE("click feedback preserves unrelated overrides without remeasurement", 
     button.dispatch_event(click);
     CHECK(clicks == 1);
     button.update(0.0F);
-    CHECK(button.computed_style().background_color().value == button.style(StyleType::ACTIVE).background_color().value);
+    CHECK(button.frame_background() == rgb(200, 100, 50));
+    CHECK(button.computed_style().background_color().value == button.style().background_color().value);
+
+    button.update(0.10F);
+    CHECK(button.frame_background() != rgb(200, 100, 50));
+    button.dispatch_event(click);
+    button.update(0.02F);
+    CHECK(clicks == 2);
+    CHECK(button.frame_background() == rgb(200, 100, 50));
 
     for (float dt : {0.05F, 0.06F, 0.1F}) {
         button.update(dt);
@@ -839,7 +849,7 @@ TEST_CASE("click feedback preserves unrelated overrides without remeasurement", 
     }
     CHECK(button.computed_style().padding().left == Catch::Approx(20.0F));
     CHECK(button.measurements == measurements);
-    CHECK(button.computed_style().background_color().value == button.style().background_color().value);
+    CHECK(button.frame_background() == button.style().background_color().value);
 }
 
 TEST_CASE("checkbox feedback releases only its background override", "[CheckboxWidget][cleanup]") {
@@ -896,70 +906,12 @@ TEST_CASE("text input label changes preserve child sizing", "[TextInputWidget][c
     CHECK_FALSE(label->visible());
 }
 
-TEST_CASE("variable transitions remain reported for absent and differently typed targets", "[Style][variables][cleanup]") {
-    Style style;
-    Style target;
-    style.variables().set("value", FloatValue{0.0F});
-    target.variables().set("value", FloatValue{10.0F, {1.0F, easing::linear}});
-    CHECK(Style::lerp(style, target, 0.25F));
-    CHECK(style.variables().get<FloatValue>("value")->value == Catch::Approx(2.5F));
-
-    Style absent;
-    CHECK(Style::lerp(style, absent, 0.25F));
-    target.variables().set("value", Vec2Value{{1.0F, 2.0F}});
-    CHECK(Style::lerp(style, target, 0.25F));
-    target.variables().set("value", FloatValue{20.0F, {1.0F, easing::linear}});
-    CHECK(Style::lerp(style, target, 0.5F));
-    CHECK(style.variables().get<FloatValue>("value")->value == Catch::Approx(11.25F));
-    CHECK_FALSE(Style::lerp(style, target, 0.5F));
-    CHECK(style.variables().get<FloatValue>("value")->value == Catch::Approx(20.0F));
-}
-
-TEST_CASE("style configuration stays separate from displayed transitions", "[VisualState][style]") {
-    VisualState state;
-    state.style().line_height(1.0F);
-    state.style(StyleType::HOVER).line_height(2.0F, {0.5F, easing::linear});
-    state.set_style(StyleType::HOVER);
-    state.update(0.25F);
-
-    REQUIRE(&state.style() == &state.style(StyleType::DEFAULT));
-    REQUIRE(state.computed_style().line_height() == Catch::Approx(1.5F));
-
-    state.style().line_height(3.0F);
-    REQUIRE(state.style(StyleType::DEFAULT).line_height() == Catch::Approx(3.0F));
-    REQUIRE(state.computed_style().line_height() == Catch::Approx(1.5F));
-    state.update(0.25F);
-    REQUIRE(state.computed_style().line_height() == Catch::Approx(2.0F));
-
-    state.set_style(StyleType::DEFAULT);
-    state.update(0.0F);
-    REQUIRE(state.computed_style().line_height() == Catch::Approx(3.0F));
-}
-
-TEST_CASE("style transitions remain active until their duration ends", "[VisualState][transition]") {
-    VisualState state;
-    state.style(StyleType::HOVER).line_height(2.0F, {0.5F, easing::out_cubic});
-
-    state.snap_to_style(StyleType::DEFAULT);
-    state.set_style(StyleType::HOVER);
-    state.update(0.45F);
-
-    REQUIRE(state.computed_style().line_height() < 2.0F);
-    REQUIRE(state.transitioning());
-
-    state.update(0.05F);
-
-    REQUIRE(state.computed_style().line_height() == Catch::Approx(2.0F));
-    REQUIRE_FALSE(state.transitioning());
-}
-
-TEST_CASE("released animation properties return to the active style", "[VisualState][animation]") {
+TEST_CASE("released animation properties return to the configured style", "[VisualState][animation]") {
     VisualState state;
     const Color default_color = rgb(0.0F, 0.0F, 0.0F);
     const Color hover_color = rgb(0.0F, 1.0F, 0.0F);
     const Color flash_color = rgb(1.0F, 0.0F, 0.0F);
-    state.style(StyleType::DEFAULT).background_color(default_color);
-    state.style(StyleType::HOVER).background_color(hover_color);
+    state.style().background_color(default_color);
     state.animate()
         .to(StyleAnimationProperty::BackgroundColor, flash_color)
         .then(0.05F)
@@ -968,7 +920,7 @@ TEST_CASE("released animation properties return to the active style", "[VisualSt
     state.update(0.0F);
     REQUIRE(state.computed_style().background_color().value.rgba().x == Catch::Approx(1.0F));
 
-    state.set_style(StyleType::HOVER);
+    state.style().background_color(hover_color);
     state.update(0.1F);
 
     REQUIRE(state.computed_style().background_color().value.rgba().x == Catch::Approx(0.5F));
@@ -983,7 +935,7 @@ TEST_CASE("released animation properties return to the active style", "[VisualSt
 
 TEST_CASE("interrupted animations release from their displayed value", "[VisualState][animation]") {
     VisualState state;
-    state.configure_all_styles([](Style& style) { style.padding({2.0F, 0.0F}); });
+    state.style().padding({2.0F, 0.0F});
     state.animate().to(StyleAnimationProperty::PaddingX, 20.0F, {0.2F, easing::linear});
     state.update(0.1F);
 
@@ -1053,7 +1005,7 @@ TEST_CASE("styled nodes rotate their generated vertices without changing layout"
     ui_test::ImGuiContext context({240.0F, 160.0F});
     TransformProbeWidget widget;
     widget.set_size({px(40.0F), px(20.0F)});
-    widget.configure_all_styles([](Style& style) { style.rotation(90.0F); });
+    widget.style().rotation(90.0F);
 
     ui_test::draw_window("styled-transform-test", [&] {
         ImDrawList* draw_list = ImGui::GetWindowDrawList();
@@ -1086,7 +1038,7 @@ TEST_CASE("style cursor follows hovered nodes", "[Style][cursor]") {
     ui_test::ImGuiContext context({320.0F, 180.0F});
     InputRouter router;
     Widget widget("cursor-widget");
-    widget.style(StyleType::HOVER).cursor(ImGuiMouseCursor_Hand);
+    widget.style().cursor(ImGuiMouseCursor_Hand);
     auto& child = widget.add<Widget>("child");
     Widget background("background");
 
@@ -1105,7 +1057,7 @@ TEST_CASE("style cursor follows hovered nodes", "[Style][cursor]") {
         router.dispatch(move);
         REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
 
-        child.style(StyleType::HOVER).cursor(ImGuiMouseCursor_ResizeAll);
+        child.style().cursor(ImGuiMouseCursor_ResizeAll);
         move.position = {10.0F, 10.0F};
         router.dispatch(move);
         move.position = {30.0F, 10.0F};
@@ -1159,19 +1111,17 @@ TEST_CASE("thick solid borders reach the requested outer bounds", "[Painter][bor
     });
 }
 
-TEST_CASE("border alpha fades out when a hover state is cleared", "[VisualState][transition]") {
+TEST_CASE("border alpha fades out when an animation is released", "[VisualState][transition]") {
     VisualState state;
     const Color accent = rgb(233, 30, 115);
     const Color hidden_accent = rgba(accent.rgba().x, accent.rgba().y, accent.rgba().z, 0.0F);
 
-    state.configure_all_styles([&](Style& style) { style.border_color(hidden_accent, 0.2F); });
-    state.style(StyleType::HOVER).border_color(accent);
-
-    state.set_style(StyleType::HOVER);
+    state.style().border_color(hidden_accent);
+    state.animate().to(StyleAnimationProperty::BorderColor, accent);
     state.update(0.2F);
     const float visible_alpha = state.computed_style().border_color().get().w;
 
-    state.set_style(StyleType::DEFAULT);
+    state.animate().release(StyleAnimationProperty::BorderColor, {0.2F});
     state.update(0.1F);
     const ImVec4 fading_color = state.computed_style().border_color().get();
 
@@ -1278,14 +1228,13 @@ TEST_CASE("styled nodes keep borders out of imgui style scope", "[Widget][style]
     ui_test::ImGuiContext context({160.0F, 120.0F});
     StyleProbeWidget widget;
 
-    widget.configure_all_styles([](Style& style) {
-        style.color(rgb(51, 102, 153))
-            .background_color(rgb(26, 77, 128))
-            .padding({7.0F, 9.0F})
-            .border(BorderEdge{3.0F, BorderType::Solid})
-            .border_radius(6.0F)
-            .alpha(0.5F);
-    });
+    widget.style()
+        .color(rgb(51, 102, 153))
+        .background_color(rgb(26, 77, 128))
+        .padding({7.0F, 9.0F})
+        .border(BorderEdge{3.0F, BorderType::Solid})
+        .border_radius(6.0F)
+        .alpha(0.5F);
 
     widget.update(0.0F);
 
@@ -1307,9 +1256,8 @@ TEST_CASE("styled widgets advance visual state during update", "[Widget][style]"
     ui_test::ImGuiContext context({160.0F, 120.0F});
 
     Widget widget("widget");
-    widget.configure_all_styles([](Style& style) { style.color(rgb(0, 0, 0), 0.2F); });
-    widget.style(StyleType::HOVER).color(rgb(255, 0, 0), 0.2F);
-    widget.set_visual_style(StyleType::HOVER);
+    widget.style().color(rgb(0, 0, 0));
+    widget.animate().to(StyleAnimationProperty::Color, rgb(255, 0, 0), {0.2F});
 
     widget.update(0.1F);
     const float color_after_update = widget.computed_style().color().get().x;
@@ -1318,19 +1266,6 @@ TEST_CASE("styled widgets advance visual state during update", "[Widget][style]"
     ui_test::draw_node(widget, "style-tick-test");
 
     REQUIRE(widget.computed_style().color().get().x == Catch::Approx(color_after_update));
-}
-
-TEST_CASE("style variables stay local to their declared state", "[VisualState][variables]") {
-    VisualState state;
-    state.style(StyleType::HOVER).variables().set("line_width", FloatValue{2.0F, 0.15F});
-
-    state.set_style(StyleType::HOVER);
-    state.update(1.0F / 60.0F);
-    REQUIRE(state.computed_style().variables().get<FloatValue>("line_width") != nullptr);
-
-    state.set_style(StyleType::ACTIVE);
-    state.update(1.0F / 60.0F);
-    REQUIRE(state.computed_style().variables().get<FloatValue>("line_width") == nullptr);
 }
 
 TEST_CASE("context menu clamps its position and fades out", "[ContextMenuWidget]") {

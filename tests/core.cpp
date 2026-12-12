@@ -368,7 +368,7 @@ TEST_CASE("patterned borders keep every side visible") {
     });
 }
 
-TEST_CASE("style normalizes discrete fields and interpolates effect values") {
+TEST_CASE("style normalizes border and shadow values") {
     Style style;
     style.border(
         BorderEdges{
@@ -382,42 +382,18 @@ TEST_CASE("style normalizes discrete fields and interpolates effect values") {
     REQUIRE(style.border() == (BORDER_LEFT | BORDER_BOTTOM));
     REQUIRE(style.border_style() == BorderType::Dashed);
 
-    Style target = style;
-    target.border_style(BorderType::Dotted);
-    REQUIRE(style.border_style() != target.border_style());
-
-    Style::lerp(style, target, 0.0F);
+    style.border_style(BorderType::Dotted);
     REQUIRE(style.border_style() == BorderType::Dotted);
 
     Style edge = style;
     edge.border(BorderEdge{.size = 2.0F, .type = BorderType::Solid});
-    Style edge_target = edge;
-    edge_target.border_left(6.0F, BorderType::Dashed, {0.2F});
-    edge_target.border_top(10.0F, BorderType::Dotted, {0.4F});
-    Style::lerp(edge, edge_target, 0.1F);
-    REQUIRE(edge.border_left().size == Catch::Approx(4.0F));
-    REQUIRE(edge.border_top().size == Catch::Approx(4.0F));
+    edge.border_left(6.0F, BorderType::Dashed);
+    edge.border_top(10.0F, BorderType::Dotted);
+    REQUIRE(edge.border_left().size == Catch::Approx(6.0F));
+    REQUIRE(edge.border_top().size == Catch::Approx(10.0F));
     REQUIRE(edge.border_right().size == Catch::Approx(2.0F));
     REQUIRE(edge.border_left().type == BorderType::Dashed);
     REQUIRE(edge.border_top().type == BorderType::Dotted);
-
-    Style shadow_target;
-    shadow_target.box_shadow(
-        {
-            .offset = {8.0F, 4.0F},
-            .blur = 12.0F,
-            .spread = 2.0F,
-            .color = ImColor{0.1F, 0.2F, 0.3F, 1.4F},
-        },
-        0.2F
-    );
-    Style shadow_current;
-    Style::lerp(shadow_current, shadow_target, 0.1F);
-    REQUIRE(shadow_current.box_shadow().offset.x == Catch::Approx(4.0F));
-    REQUIRE(shadow_current.box_shadow().offset.y == Catch::Approx(2.0F));
-    REQUIRE(shadow_current.box_shadow().blur == Catch::Approx(6.0F));
-    REQUIRE(shadow_current.box_shadow().spread == Catch::Approx(1.0F));
-    REQUIRE(shadow_current.box_shadow().color.rgba().w == Catch::Approx(0.5F));
 
     Style normalized;
     normalized.box_shadow({.blur = -4.0F, .color = ImColor{0.0F, 0.0F, 0.0F, -1.0F}});
@@ -466,10 +442,8 @@ TEST_CASE("styled paint slots pass owner bounds and their target draw list to ca
     ui_test::draw_window("decoration-callback-test", [&] {
         StyledNode node("node");
         node.set_size({px(80.0F), px(40.0F)});
-        node.configure_all_styles([](Style& style) {
-            style.padding({8.0F, 6.0F});
-            style.border(BorderEdge{2.0F, BorderType::Solid});
-        });
+        node.style().padding({8.0F, 6.0F});
+        node.style().border(BorderEdge{2.0F, BorderType::Solid});
         Rect before_rect{};
         Rect after_rect{};
         Rect before_content_rect{};

@@ -44,36 +44,20 @@ namespace ui {
         VisualState();
         void set_change_callback(void* owner, Style::ChangeCallback callback);
 
-        Style& style(StyleType type = StyleType::DEFAULT) {
-            return styles[static_cast<size_t>(type)];
+        Style& style() {
+            return m_style;
         }
 
-        const Style& style(StyleType type = StyleType::DEFAULT) const {
-            return styles[static_cast<size_t>(type)];
+        const Style& style() const {
+            return m_style;
         }
 
         const ComputedStyle& computed_style() const {
-            return has_animation_overrides() ? m_animation_state->presentation : active_style();
+            return has_animation_overrides() ? m_animation_state->presentation : m_style;
         }
 
-        template <typename Func>
-        VisualState& configure_all_styles(Func&& func) {
-            for (auto& style : styles) {
-                func(style);
-            }
-
-            return *this;
-        }
-
-        void set_style(StyleType type);
-        void snap_to_style(StyleType type);
-        void set_item_state(bool hovered, bool active, bool focused = false);
-
-        /// applies a size request to every configured style and the active transition snapshot.
+        /// applies a size request to the configured style and any active animation snapshot.
         void set_size(LayoutSize size);
-        StyleType style_type() const {
-            return m_target_style;
-        }
 
         bool is_visible() const {
             return visible &&
@@ -110,10 +94,6 @@ namespace ui {
     private:
         friend class StyleAnimationSequence;
 
-        const Style& active_style() const {
-            return m_style_transitioning ? *m_transition_style : style(m_target_style);
-        }
-
         void update_animations(float dt);
         StyleAnimationSlot& slot(StyleAnimationProperty property) {
             return m_animation_state->slots[static_cast<size_t>(property)];
@@ -123,8 +103,7 @@ namespace ui {
         bool has_animation_overrides() const;
 
         FloatValue current_opacity;
-        Style styles[static_cast<size_t>(StyleType::COUNT)];
-        std::unique_ptr<Style> m_transition_style;
+        Style m_style;
         std::unique_ptr<StyleAnimationState> m_animation_state;
         Animator m_style_animator;
         Animator m_animator;
@@ -132,8 +111,6 @@ namespace ui {
         TransitionSpec m_opacity_transition = OPACITY_TRANSITION;
         bool visible = true;
         bool first_frame = true;
-        bool m_style_transitioning = false;
-        StyleType m_target_style = StyleType::DEFAULT;
         void* m_change_owner = nullptr;
         Style::ChangeCallback m_change_callback = nullptr;
     };

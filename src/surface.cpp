@@ -32,11 +32,10 @@ public:
 
     void apply_theme_defaults(const Theme& theme) override {
         ResizableContainer::apply_theme_defaults(theme);
-        configure_all_styles([&theme](Style& style) {
-            style.background_color(theme.background_color)
-                .border_color(theme.controls.border_color)
-                .border(BorderEdge{0.0F, BorderType::None});
-        });
+        style()
+            .background_color(theme.background_color)
+            .border_color(theme.controls.border_color)
+            .border(BorderEdge{0.0F, BorderType::None});
     }
 };
 
@@ -109,7 +108,7 @@ ImFont* Surface::get_primary_font() const {
 void Surface::set_primary_font(Font* font) {
     const ImGuiContextScope scope(m_context);
     m_primary_font = font;
-    m_root->configure_all_styles([font](Style& style) { style.font(font); });
+    m_root->style().font(font);
     ImFont* resolved = font != nullptr ? font->get() : nullptr;
     ImGui::GetIO().FontDefault = resolved;
 }

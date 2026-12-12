@@ -132,6 +132,10 @@ Surface& Node::surface() const {
     return *m_surface;
 }
 
+const Theme* Node::theme() const {
+    return m_surface != nullptr ? &m_surface->theme() : nullptr;
+}
+
 EffectRegistry* Node::effect_registry() const {
     return m_surface == nullptr ? nullptr : &m_surface->effects();
 }

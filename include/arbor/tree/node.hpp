@@ -219,6 +219,8 @@ namespace ui {
 
         virtual void surface_changed() {}
         Surface& surface() const;
+        /// returns the current surface theme, or null while the node is detached.
+        const Theme* theme() const;
         EffectRegistry* effect_registry() const;
         PaintState& paint_state() const;
 

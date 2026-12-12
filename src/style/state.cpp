@@ -88,18 +88,13 @@ static void release_style_animation_slot(void* context) {
 
 VisualState::VisualState() {
     current_opacity.value = m_opacity;
-    snap_to_style(StyleType::DEFAULT);
 }
 
 void VisualState::set_change_callback(void* owner, Style::ChangeCallback callback) {
     m_change_owner = owner;
     m_change_callback = callback;
 
-    // both configured styles and the active transition must invalidate the same owner after a change.
-    for (Style& style : styles) {
-        style.set_change_callback(owner, callback);
-    }
-    if (m_transition_style) m_transition_style->set_change_callback(owner, callback);
+    m_style.set_change_callback(owner, callback);
 }
 
 void VisualState::set_opacity(float value, TransitionSpec transition) {
@@ -114,8 +109,7 @@ void VisualState::fade_in(TransitionSpec transition) {
 }
 
 bool VisualState::transitioning() const {
-    return current_opacity.value != m_opacity || m_style_transitioning || m_style_animator.transitioning() ||
-           m_animator.transitioning();
+    return current_opacity.value != m_opacity || m_style_animator.transitioning() || m_animator.transitioning();
 }
 
 void VisualState::update(float dt) {
@@ -124,56 +118,12 @@ void VisualState::update(float dt) {
     const FloatValue target_opacity{m_opacity, m_opacity_transition};
     current_opacity.tick(target_opacity, dt);
 
-    // animation overrides take precedence over the style transition
-    if (m_style_transitioning) {
-        const Style& target_style = styles[static_cast<size_t>(m_target_style)];
-        m_style_transitioning = Style::lerp(*m_transition_style, target_style, dt);
-    }
-
     first_frame = false;
     update_animations(dt);
 }
 
-void VisualState::set_style(StyleType type) {
-    if (m_target_style == type) return;
-    if (!m_style_transitioning) {
-        if (!m_transition_style)
-            m_transition_style = std::make_unique<Style>(style(m_target_style));
-        else
-            *m_transition_style = style(m_target_style);
-    }
-    m_style_transitioning = true;
-    m_target_style = type;
-}
-
-void VisualState::snap_to_style(StyleType type) {
-    m_target_style = type;
-    m_style_transitioning = false;
-}
-
-void VisualState::set_item_state(bool hovered, bool active, bool focused) {
-    if (active) {
-        set_style(StyleType::ACTIVE);
-        return;
-    }
-
-    // a clicked control keeps focus, but moving over it must still use its hover style
-    if (hovered) {
-        set_style(StyleType::HOVER);
-        return;
-    }
-
-    if (focused) {
-        set_style(StyleType::FOCUS);
-        return;
-    }
-
-    set_style(StyleType::DEFAULT);
-}
-
 void VisualState::set_size(LayoutSize size) {
-    configure_all_styles([size](Style& style) { style.size(size); });
-    if (m_style_transitioning) m_transition_style->size(size);
+    m_style.size(size);
 
     if (!has_animation_overrides()) return;
 
@@ -219,14 +169,14 @@ void VisualState::update_animations(float dt) {
     auto& animation = *m_animation_state;
     for (std::size_t index = 0; index < animation.slots.size(); ++index) {
         StyleAnimationSlot& slot = animation.slots[index];
-        slot.base = read_style_property(active_style(), static_cast<StyleAnimationProperty>(index));
+        slot.base = read_style_property(m_style, static_cast<StyleAnimationProperty>(index));
     }
 
     animation.layout_dirty = false;
     m_style_animator.update(dt);
 
     // inset overrides share one layout invalidation
-    animation.presentation = active_style();
+    animation.presentation = m_style;
 
     animation.presentation.set_change_callback(nullptr, nullptr);
     for (std::size_t index = 0; index < animation.slots.size(); ++index) {

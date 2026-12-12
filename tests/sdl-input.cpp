@@ -157,11 +157,7 @@ TEST_CASE("disabled widgets keep their style and native cursor across clicks", "
     ui::Surface surface(runtime, {.backend = make_sdl_backend(sdl)});
     const auto context = ui_test::prepare_surface(surface);
     auto& button = surface.root().add<ui::ButtonWidget>("disabled");
-    if (GENERATE(false, true)) {
-        button.set_enabled(false);
-    } else {
-        button.set_visual_style(ui::StyleType::DISABLED);
-    }
+    button.set_enabled(false);
     int clicks = 0;
     button.on_click([&] { ++clicks; });
     ui_test::draw_surface(surface);
@@ -179,7 +175,7 @@ TEST_CASE("disabled widgets keep their style and native cursor across clicks", "
         surface.end_frame();
         CHECK(frame_cursor == cursor);
         CHECK(SDL_GetCursor() == cursor);
-        CHECK(button.style_type() == ui::StyleType::DISABLED);
+        CHECK_FALSE(button.enabled());
         CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_NotAllowed);
         CHECK_FALSE(button.input_state().hovered);
         CHECK_FALSE(button.input_state().active);
@@ -187,7 +183,7 @@ TEST_CASE("disabled widgets keep their style and native cursor across clicks", "
     }
     REQUIRE(clicks == 0);
     button.set_enabled(true);
-    REQUIRE(button.style_type() != ui::StyleType::DISABLED);
+    REQUIRE(button.enabled());
     REQUIRE(button.accepts_input());
 }
 
@@ -217,16 +213,14 @@ TEST_CASE("opengl effects retain per-surface state across alternation resize and
     ui::Surface first(runtime, {.backend = std::make_unique<ui::SdlBackend>(sdl.window(), sdl.context())});
     const auto configure = [](ui::Surface& surface, const ui::Color& color) {
         auto& background = surface.root().add<ui::BoxWidget>("background", ui::LayoutSize{ui::grow(), ui::grow()});
-        background.configure_all_styles([color](ui::Style& style) { style.background_color(color); });
+        background.style().background_color(color);
         auto& panel = surface.root().add<ui::Container>("effects");
         panel.set_layout({
             .size = {ui::px(40.0F), ui::px(40.0F)},
             .placement = {.offset = {44.0F, 44.0F}},
             .in_flow = false,
         });
-        panel.configure_all_styles([](ui::Style& style) {
-            style.blur(5).box_shadow({.blur = 10.0F, .spread = 8.0F, .color = ui::rgb(0.0F, 0.0F, 0.0F)});
-        });
+        panel.style().blur(5).box_shadow({.blur = 10.0F, .spread = 8.0F, .color = ui::rgb(0.0F, 0.0F, 0.0F)});
     };
     const auto check_frame = [](ui::Surface& surface, int channel) {
         const ui::ImGuiContextScope context(surface.imgui_context());
@@ -283,14 +277,13 @@ TEST_CASE("opengl box shadows cover the spread outside a panel", "[render][regre
         .placement = {.offset = {44.0F, 44.0F}},
         .in_flow = false,
     });
-    panel.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(1.0F, 1.0F, 1.0F))
-            .box_shadow({
-                .blur = 20.0F,
-                .spread = 20.0F,
-                .color = ui::rgb(0.0F, 0.0F, 0.0F),
-            });
-    });
+    panel.style()
+        .background_color(ui::rgb(1.0F, 1.0F, 1.0F))
+        .box_shadow({
+            .blur = 20.0F,
+            .spread = 20.0F,
+            .color = ui::rgb(0.0F, 0.0F, 0.0F),
+        });
 
     surface.begin_frame();
     surface.update(ImGui::GetIO().DeltaTime);
@@ -329,17 +322,17 @@ TEST_CASE("opengl blur excludes content outside its rect", "[render][regression]
         .placement = {.offset = {20.0F, 20.0F}},
         .in_flow = false,
     });
-    parent.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgb(0.0F, 0.0F, 0.0F)); });
+    parent.style().background_color(ui::rgb(0.0F, 0.0F, 0.0F));
     auto& outside = parent.add<ui::Container>("outside");
     outside.set_layout({
         .size = {ui::px(20.0F), ui::px(60.0F)},
         .placement = {.offset = {80.0F, 0.0F}},
         .in_flow = false,
     });
-    outside.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgb(0.0F, 0.0F, 1.0F)); });
+    outside.style().background_color(ui::rgb(0.0F, 0.0F, 1.0F));
     auto& blurred = parent.add<ui::Container>("blurred");
     blurred.set_size({ui::px(80.0F), ui::px(60.0F)});
-    blurred.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgba(0.0F, 0.0F, 0.0F, 0.0F)).blur(12); });
+    blurred.style().background_color(ui::rgba(0.0F, 0.0F, 0.0F, 0.0F)).blur(12);
 
     draw_frame(surface);
     draw_frame(surface);
@@ -370,19 +363,16 @@ TEST_CASE("container border stays above a child widget surface", "[render][regre
         .in_flow = false,
     });
     parent.set_spacing(6.0F);
-    parent.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
-            .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .padding({});
-    });
+    parent.style()
+        .background_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
+        .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .padding({});
     auto& spacer = parent.add<ui::Container>("spacer");
     spacer.set_size({ui::grow(), ui::px(12.0F)});
     auto& dialog = parent.add<ui::FileDialogWidget>("file");
     dialog.set_size({ui::grow(), ui::px(60.0F)});
-    dialog.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 0.0F, 1.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
-    });
+    dialog.style().background_color(ui::rgb(0.0F, 0.0F, 1.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
 
     draw_frame(surface);
     draw_frame(surface);
@@ -439,12 +429,11 @@ TEST_CASE("scrolling keeps inline overlay panels above earlier content", "[Layer
         .placement = {.offset = {20.0F, 60.0F}},
         .in_flow = false,
     });
-    input.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
-            .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .padding({});
-    });
+    input.style()
+        .background_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
+        .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .padding({});
 
     scroll.add<ui::Container>("filler").set_size({ui::px(140.0F), ui::px(400.0F)});
 
@@ -455,12 +444,11 @@ TEST_CASE("scrolling keeps inline overlay panels above earlier content", "[Layer
         .placement = {.offset = {20.0F, 60.0F}},
         .in_flow = false,
     });
-    panel.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 1.0F, 0.0F))
-            .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
-            .border_color(ui::rgb(0.5F, 0.5F, 0.5F))
-            .padding({});
-    });
+    panel.style()
+        .background_color(ui::rgb(0.0F, 1.0F, 0.0F))
+        .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
+        .border_color(ui::rgb(0.5F, 0.5F, 0.5F))
+        .padding({});
     auto& resize = panel.add<ui::ResizableContainer>("resize");
     resize.set_size({ui::grow(), ui::grow()});
     resize.set_resize(ui::ResizeAxes::Both).set_scrollable(true);
@@ -602,12 +590,11 @@ TEST_CASE("container borders stay below popup surfaces", "[render][regression]")
         .in_flow = false,
     });
     draw_frame(surface, 0.1F);
-    file.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 0.0F, 0.0F))
-            .border(ui::BorderEdge{20.0F, ui::BorderType::Solid})
-            .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .padding({});
-    });
+    file.style()
+        .background_color(ui::rgb(0.0F, 0.0F, 0.0F))
+        .border(ui::BorderEdge{20.0F, ui::BorderType::Solid})
+        .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .padding({});
     dropdown.body()
         .style()
         .background_color(ui::rgb(0.0F, 1.0F, 0.0F))
@@ -646,12 +633,11 @@ TEST_CASE("container borders stay below window-layer panels", "[render][regressi
         .placement = {.offset = {20.0F, 20.0F}},
         .in_flow = false,
     });
-    input.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 0.0F, 0.0F))
-            .border(ui::BorderEdge{2.0F, ui::BorderType::Solid})
-            .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .padding({});
-    });
+    input.style()
+        .background_color(ui::rgb(0.0F, 0.0F, 0.0F))
+        .border(ui::BorderEdge{2.0F, ui::BorderType::Solid})
+        .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .padding({});
 
     auto& layer = surface.root().add<ui::LayerContainer>("modal-layer");
     auto& panel = layer.add<ui::Container>("modal-panel");
@@ -660,9 +646,7 @@ TEST_CASE("container borders stay below window-layer panels", "[render][regressi
         .placement = {.offset = {20.0F, 10.0F}},
         .in_flow = false,
     });
-    panel.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 1.0F, 0.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
-    });
+    panel.style().background_color(ui::rgb(0.0F, 1.0F, 0.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
 
     draw_frame(surface);
     draw_frame(surface);
@@ -741,9 +725,7 @@ TEST_CASE("node text follows the container overflow style", "[render][regression
             .placement = {.offset = {bounds_min.x, bounds_min.y}},
             .in_flow = false,
         });
-        node->configure_all_styles([overflow](ui::Style& style) {
-            style.background_color(ui::rgb(0.0F, 0.0F, 0.0F)).padding({}).overflow(overflow);
-        });
+        node->style().background_color(ui::rgb(0.0F, 0.0F, 0.0F)).padding({}).overflow(overflow);
 
         for (int frame = 0; frame < 2; ++frame) {
             draw_frame(surface);
@@ -811,24 +793,21 @@ TEST_CASE("scrolled tree bodies clip oversized child surfaces", "[TreeContainer]
     ui::Surface surface(runtime, {.backend = make_sdl_backend(sdl)});
     auto& backdrop = surface.root().add<ui::Container>("backdrop");
     backdrop.set_layout({.size = {ui::px(240.0F), ui::px(180.0F)}, .in_flow = false});
-    backdrop.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgb(1.0F, 1.0F, 1.0F)); });
+    backdrop.style().background_color(ui::rgb(1.0F, 1.0F, 1.0F));
     auto& parent = surface.root().add<ScrollContainer>();
-    parent.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgb(0.0F, 1.0F, 0.0F)).padding({}); });
+    parent.style().background_color(ui::rgb(0.0F, 1.0F, 0.0F)).padding({});
 
     auto& tree = parent.add<ui::TreeContainer>("widgets");
     auto& panel = tree.add<ui::Container>("panel");
     panel.set_size({ui::px(80.0F), ui::px(64.0F)});
-    panel.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 0.0F, 0.0F))
-            .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
-            .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .padding({});
-    });
+    panel.style()
+        .background_color(ui::rgb(0.0F, 0.0F, 0.0F))
+        .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
+        .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .padding({});
     auto& child = panel.add<ui::Container>("oversized");
     child.set_size({ui::px(160.0F), ui::px(40.0F)});
-    child.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 0.0F, 1.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
-    });
+    child.style().background_color(ui::rgb(0.0F, 0.0F, 1.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
     parent.add<ui::Container>("filler").set_size({ui::px(160.0F), ui::px(280.0F)});
 
     draw_frame(surface);
@@ -863,7 +842,7 @@ TEST_CASE("nested tree viewports clip oversized child surfaces", "[TreeContainer
     ui::Surface surface(runtime, {.backend = make_sdl_backend(sdl)});
     auto& backdrop = surface.root().add<ui::Container>("backdrop");
     backdrop.set_layout({.size = {ui::px(240.0F), ui::px(180.0F)}, .in_flow = false});
-    backdrop.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgb(0.0F, 1.0F, 0.0F)); });
+    backdrop.style().background_color(ui::rgb(0.0F, 1.0F, 0.0F));
 
     auto& visual = surface.root().add<ui::Container>("visual-tests");
     visual.set_layout({
@@ -872,23 +851,20 @@ TEST_CASE("nested tree viewports clip oversized child surfaces", "[TreeContainer
         .in_flow = false,
     });
     visual.set_scrollable(true);
-    visual.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgb(0.0F, 1.0F, 0.0F)); });
+    visual.style().background_color(ui::rgb(0.0F, 1.0F, 0.0F));
     auto& outer = visual.add<ui::TreeContainer>("ui visual tests");
     auto& tree = outer.add<ui::TreeContainer>("widgets");
     auto& widgets = tree.add<ui::Container>("widget-view");
     widgets.set_size({ui::px(100.0F), ui::px(80.0F)});
     widgets.set_scrollable(true);
-    widgets.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 0.0F, 0.0F))
-            .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
-            .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
-            .padding({12.0F, 12.0F});
-    });
+    widgets.style()
+        .background_color(ui::rgb(0.0F, 0.0F, 0.0F))
+        .border(ui::BorderEdge{1.0F, ui::BorderType::Solid})
+        .border_color(ui::rgb(1.0F, 0.0F, 0.0F))
+        .padding({12.0F, 12.0F});
     auto& child = widgets.add<ui::Container>("oversized");
     child.set_size({ui::px(240.0F), ui::px(100.0F)});
-    child.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(0.0F, 0.0F, 1.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
-    });
+    child.style().background_color(ui::rgb(0.0F, 0.0F, 1.0F)).border(ui::BorderEdge{0.0F, ui::BorderType::None}).padding({});
     widgets.add<ui::Container>("filler").set_size({ui::px(100.0F), ui::px(200.0F)});
 
     draw_frame(surface);
@@ -929,7 +905,7 @@ TEST_CASE("nested tree shadows escape their parent body clip", "[render][regress
         .size = {ui::px(200.0F), ui::px(180.0F)},
         .in_flow = false,
     });
-    backdrop.configure_all_styles([](ui::Style& style) { style.background_color(ui::rgb(1.0F, 1.0F, 1.0F)); });
+    backdrop.style().background_color(ui::rgb(1.0F, 1.0F, 1.0F));
     auto& visual_tests = surface.root().add<ui::Container>("visual-tests");
     visual_tests.set_layout({
         .size = {ui::px(140.0F), ui::px(140.0F)},
@@ -940,14 +916,10 @@ TEST_CASE("nested tree shadows escape their parent body clip", "[render][regress
     auto& outer = visual_tests.add<ui::TreeContainer>("outer");
     auto& inner = outer.add<ui::TreeContainer>("inner");
     inner.set_size({ui::grow(), ui::px(80.0F)});
-    inner.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(1.0F, 1.0F, 1.0F)).box_shadow({.spread = 16.0F, .color = ui::rgb(0.0F, 0.0F, 0.0F)});
-    });
+    inner.style().background_color(ui::rgb(1.0F, 1.0F, 1.0F)).box_shadow({.spread = 16.0F, .color = ui::rgb(0.0F, 0.0F, 0.0F)});
     auto& child = inner.add<ui::Container>("child");
     child.set_size({ui::grow(), ui::px(40.0F)});
-    child.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgb(1.0F, 1.0F, 1.0F)).box_shadow({.spread = 16.0F, .color = ui::rgb(0.0F, 0.0F, 0.0F)});
-    });
+    child.style().background_color(ui::rgb(1.0F, 1.0F, 1.0F)).box_shadow({.spread = 16.0F, .color = ui::rgb(0.0F, 0.0F, 0.0F)});
     auto& filler = visual_tests.add<ui::Container>("filler");
     filler.set_size({ui::grow(), ui::px(200.0F)});
 
@@ -1206,9 +1178,7 @@ TEST_CASE("blocked modal number sliders keep receiving sdl drag motion", "[input
 
     auto& modal_layer = surface.root().add<ui::LayerContainer>("modal-layer");
     modal_layer.set_input_mode(ui::InputMode::Blocker);
-    modal_layer.configure_all_styles([](ui::Style& style) {
-        style.background_color(ui::rgba(0.0F, 0.0F, 0.0F, 0.0F)).blur(5.0F);
-    });
+    modal_layer.style().background_color(ui::rgba(0.0F, 0.0F, 0.0F, 0.0F)).blur(5.0F);
 
     auto& modal = modal_layer.add<ui::Container>("modal");
     modal.set_size({ui::px(480.0F), ui::px(220.0F)});
@@ -1222,9 +1192,7 @@ TEST_CASE("blocked modal number sliders keep receiving sdl drag motion", "[input
     int value = 5;
     auto& input = modal.add<ui::NumberInputWidget<int>>(value, "modal-blur");
     input.set_range(0, 32).set_size({ui::px(180.0F), ui::px(48.0F)});
-    input.on_change([&modal_layer, &value] {
-        modal_layer.configure_all_styles([&value](ui::Style& style) { style.blur(value); });
-    });
+    input.on_change([&modal_layer, &value] { modal_layer.style().blur(value); });
     surface.input_router().set_focus(&modal_layer);
     ui_test::draw_surface(surface);
     const ui::Rect rect = input.layout().visual_rect();

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "box-sizing.hpp"
-#include "variables.hpp"
+#include "values.hpp"
 #include "../layout/geometry.hpp"
 #include "../transition.hpp"
 #include "../resources/font-registry.hpp"
@@ -220,10 +220,6 @@ namespace ui {
             return m_border_types.left;
         }
 
-        const StyleVariableStore& variables() const {
-            return m_vars;
-        }
-
     protected:
         PushState push(float opacity, ImFont* effective_font, float effective_font_size) const;
 
@@ -265,6 +261,5 @@ namespace ui {
         ColorValue m_scrollbar_grab_color;
         ColorValue m_scrollbar_grab_hovered_color;
         ColorValue m_scrollbar_grab_active_color;
-        StyleVariableStore m_vars;
     };
 } // namespace ui

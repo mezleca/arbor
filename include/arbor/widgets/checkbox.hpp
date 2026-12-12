@@ -9,6 +9,7 @@
 
 namespace ui {
     class TextWidget;
+    class CheckboxFrame;
 
     enum class CheckboxType : uint8_t {
         Standard,
@@ -46,14 +47,13 @@ namespace ui {
 
     private:
         void click_event(UiEvent&) override;
-        void input_state_changed() override;
         void on_update(float) override;
         Rect hit_rect(Rect visual_rect) const override;
         void update_shape();
 
         WidgetValue<bool> m_value;
         Container* m_box_node = nullptr;
-        Container* m_frame_node = nullptr;
+        CheckboxFrame* m_frame_node = nullptr;
         BoxWidget* m_fill_node = nullptr;
         TextWidget* m_label_node = nullptr;
         CheckboxType m_type = CheckboxType::Standard;

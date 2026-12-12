@@ -14,18 +14,9 @@ ButtonWidget::ButtonWidget(std::string text, LayoutSize size) : Widget({}, "Butt
 
 void ButtonWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
-    configure_all_styles([&theme](Style& style) {
-        style.control(theme).font_size(theme.controls.font_size).cursor(ImGuiMouseCursor_Hand);
-    });
+    style().control(theme).font_size(theme.controls.font_size).cursor(ImGuiMouseCursor_Hand);
 
-    style(StyleType::ACTIVE).background_color(theme.controls.active_color).border_color(theme.accent_color, 0.2F);
-    style(StyleType::FOCUS).border_color(theme.accent_color);
-    style(StyleType::HOVER).background_color(theme.controls.hover_color).border_color(theme.accent_hover_color);
-    style(StyleType::DISABLED)
-        .color(theme.text_secondary_color)
-        .background_color(theme.background_secondary_color)
-        .border_color(theme.border_color)
-        .cursor(ImGuiMouseCursor_NotAllowed);
+    set_highlight_color(theme.controls.hover_color);
 }
 
 ButtonWidget& ButtonWidget::set_text(std::string text) {
@@ -42,11 +33,24 @@ ButtonWidget& ButtonWidget::set_text_overflow(TextOverflow overflow) {
     return *this;
 }
 
+ButtonWidget& ButtonWidget::set_highlight_color(std::optional<Color> color) {
+    m_highlight_color = std::move(color);
+    return *this;
+}
+
 void ButtonWidget::click_event(UiEvent&) {
-    animate()
-        .to(StyleAnimationProperty::BackgroundColor, style(StyleType::ACTIVE).background_color().value)
-        .then(0.04F)
-        .release(StyleAnimationProperty::BackgroundColor, {0.12F, easing::out_quad});
+    constexpr float HoldDuration = 0.04f;
+    constexpr float FadeDuration = 0.12f;
+    constexpr float FeedbackDuration = HoldDuration + FadeDuration;
+    animator().animate().to(m_click_feedback, 1.0f).to(m_click_feedback, 0.0f, {FeedbackDuration, [](float progress) {
+                                                                                    const float fade_progress =
+                                                                                        (progress * FeedbackDuration -
+                                                                                         HoldDuration) /
+                                                                                        FadeDuration;
+                                                                                    return easing::out_quad(
+                                                                                        std::max(0.0f, fade_progress)
+                                                                                    );
+                                                                                }});
 
     if (m_on_click) {
         m_on_click();
@@ -76,6 +80,42 @@ ImVec2 ButtonWidget::measure_content(ImVec2 available) const {
     const ImVec2 size = m_text.text_size();
     const ImVec2 children_size = measure_children(available);
     return {std::max(size.x, children_size.x), std::max(size.y, children_size.y)};
+}
+
+Color ButtonWidget::frame_background() const {
+    const auto background = background_colors(computed_style());
+    if (!enabled() || !background.flash || m_click_feedback == 0.0f) {
+        return background.current;
+    }
+
+    return interpolate_color(background.current, *background.flash, m_click_feedback);
+}
+
+buttonBackground ButtonWidget::background_colors(const ComputedStyle& current_style) const {
+    const Color& background = current_style.background_color().value;
+    if (!enabled() || !m_highlight_color) {
+        return {background, std::nullopt};
+    }
+
+    const auto input = subtree_input_state();
+    if (input.hovered || input.active) {
+        return {*m_highlight_color, std::nullopt};
+    }
+
+    return {background, m_highlight_color};
+}
+
+void ButtonWidget::paint_surface(const PaintContext& context) const {
+    std::optional<Color> border;
+    if (const auto* current_theme = theme(); current_theme != nullptr && enabled()) {
+        const auto input = subtree_input_state();
+        if (input.focused || input.active) {
+            border = current_theme->accent_color;
+        } else if (input.hovered) {
+            border = current_theme->accent_hover_color;
+        }
+    }
+    context.painter.frame_surface(context.rect, context.style, frame_background(), border);
 }
 
 void ButtonWidget::paint_content(const PaintContext& context) {

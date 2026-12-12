@@ -14,9 +14,8 @@ using namespace ui;
 class ui::ContextMenuItemNode final : public Widget {
 public:
     ContextMenuItemNode(ContextMenuWidget& menu, ContextMenuItem item, bool custom_content)
-        : Widget("item", "ContextMenuItem"), m_menu(menu), m_label(std::move(item.label)),
-          m_callback(std::move(item.callback)), m_close_on_activate(item.close_on_activate),
-          m_custom_content(custom_content) {}
+        : Widget("item", "ContextMenuItem"), m_menu(menu), m_label(std::move(item.label)), m_callback(std::move(item.callback)),
+          m_close_on_activate(item.close_on_activate), m_custom_content(custom_content) {}
 
     bool accepts_input() const override {
         return m_menu.is_open() && Widget::accepts_input();
@@ -24,23 +23,31 @@ public:
 
 protected:
     void apply_theme_defaults(const Theme& theme) override {
-        configure_all_styles([&theme](Style& style) {
-            style.color(theme.text_color)
-                .background_color(theme.transparent)
-                .padding(BoxInsets{theme.metrics.item_inner_spacing.x, theme.metrics.item_inner_spacing.y})
-                .border(BorderEdge{0.0F, BorderType::None})
-                .border_radius(theme.controls.rounding)
-                .cursor(ImGuiMouseCursor_Hand);
-        });
+        style()
+            .color(theme.text_color)
+            .background_color(theme.transparent)
+            .padding(BoxInsets{theme.metrics.item_inner_spacing.x, theme.metrics.item_inner_spacing.y})
+            .border(BorderEdge{0.0F, BorderType::None})
+            .border_radius(theme.controls.rounding)
+            .cursor(ImGuiMouseCursor_Hand);
 
-        style(StyleType::HOVER).background_color(theme.controls.hover_color);
-        style(StyleType::ACTIVE).background_color(theme.controls.active_color);
-        style(StyleType::DISABLED).color(theme.text_secondary_color).cursor(ImGuiMouseCursor_NotAllowed);
         set_size({grow(), px(theme.controls.font_size + (theme.metrics.item_inner_spacing.y * 2.0F))});
     }
 
 private:
     friend class ContextMenuWidget;
+
+    void paint_surface(const PaintContext& context) const override {
+        const auto* current_theme = theme();
+        const auto input = subtree_input_state();
+        if (current_theme == nullptr || !enabled() || (!input.active && !input.hovered)) {
+            Widget::paint_surface(context);
+            return;
+        }
+
+        const auto& controls = current_theme->controls;
+        context.painter.frame_surface(context.rect, context.style, input.active ? controls.active_color : controls.hover_color);
+    }
 
     void mouse_move_event(UiEvent&) override {
         if (m_submenu != nullptr) {
@@ -67,8 +74,7 @@ private:
             }
             context.painter.push_clip(text_rect);
             context.painter.text(
-                {content.min.x, content.min.y + ((content.size().y - text_size.y) * 0.5f)},
-                context.style.color().value, m_label
+                {content.min.x, content.min.y + ((content.size().y - text_size.y) * 0.5f)}, context.style.color().value, m_label
             );
             context.painter.pop_clip();
         }
@@ -134,14 +140,13 @@ void ContextMenuWidget::apply_theme_defaults(const Theme& theme) {
     if (m_submenu_icon == nullptr) {
         set_submenu_icon(surface().runtime().textures().find("context-menu-chevron"));
     }
-    configure_all_styles([&theme](Style& style) {
-        style.font_size(theme.controls.font_size)
-            .padding({4.0f, 4.0f})
-            .background_color(theme.background_secondary_color)
-            .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
-            .border_radius(theme.metrics.popup_rounding)
-            .border_color(theme.border_color);
-    });
+    style()
+        .font_size(theme.controls.font_size)
+        .padding({4.0f, 4.0f})
+        .background_color(theme.background_secondary_color)
+        .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
+        .border_radius(theme.metrics.popup_rounding)
+        .border_color(theme.border_color);
 }
 
 ContextMenuWidget& ContextMenuWidget::set_items(ContextMenuItems items) {

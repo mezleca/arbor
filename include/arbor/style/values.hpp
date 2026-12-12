@@ -6,10 +6,7 @@
 
 #include <algorithm>
 #include <imgui.h>
-#include <string>
-#include <type_traits>
 #include <utility>
-#include <variant>
 
 namespace ui {
     struct BoxShadow {
@@ -20,7 +17,6 @@ namespace ui {
     };
 
     float interpolate_value(float start, float target, float progress);
-    int interpolate_value(int start, int target, float progress);
     ImVec2 interpolate_value(ImVec2 start, ImVec2 target, float progress);
     BoxInsets interpolate_value(BoxInsets start, BoxInsets target, float progress);
     Color interpolate_value(const Color& start, const Color& target, float progress);
@@ -66,25 +62,14 @@ namespace ui {
             m_elapsed = -1.0f;
         }
 
-        void set_transition(TransitionSpec transition) {
-            duration = std::max(0.0F, transition.duration);
-            easing = transition.easing != nullptr ? transition.easing : easing::linear;
-        }
-
         bool is_transitioning() const {
             return m_elapsed >= 0.0f && m_elapsed < m_duration;
         }
 
         bool tick(const Value& target, float dt) {
-            if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, std::string>) {
-                const bool changed = value != target.value;
-                value = target.value;
-                return changed;
-            } else {
-                const TransitionStep step = transition_progress(target, dt);
-                value = is_transitioning() ? interpolate_value(m_start, target.value, step.progress) : target.value;
-                return step.changed;
-            }
+            const TransitionStep step = transition_progress(target, dt);
+            value = is_transitioning() ? interpolate_value(m_start, target.value, step.progress) : target.value;
+            return step.changed;
         }
 
     protected:
@@ -140,8 +125,4 @@ namespace ui {
 
     using BoxShadowValue = Value<BoxShadow>;
     using Vec2Value = Value<ImVec2>;
-    using IntValue = Value<int>;
-    using BoolValue = Value<bool>;
-    using StringValue = Value<std::string>;
-    using StyleValue = std::variant<IntValue, FloatValue, StringValue, BoolValue, ColorValue, Vec2Value>;
 } // namespace ui

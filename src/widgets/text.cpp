@@ -13,7 +13,7 @@ TextWidget::TextWidget(std::string text) : StyledNode({}, "Text"), m_text(std::m
 }
 
 void TextWidget::apply_theme_defaults(const Theme& theme) {
-    configure_all_styles([&theme](Style& style) { style.color(theme.text_color); });
+    style().color(theme.text_color);
 }
 
 TextWidget& TextWidget::set_wrap(float width) {

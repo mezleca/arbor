@@ -65,9 +65,8 @@ namespace ui {
         void render_highlight_properties();
         void render_layout_properties();
         void render_style_properties();
-        static void render_style_controls(Style& style, bool is_line = false, std::span<Style*> all_styles = {});
+        static void render_style_controls(Style& style, bool is_line = false);
         void render_decoration_properties(StyledNode& node);
-        void render_style_variables(Style& style, std::span<Style*> all_styles = {});
         void draw_property_section(std::string_view label);
         void end_property_section();
         bool handle_inspect_event(UiEvent& event);
@@ -104,10 +103,8 @@ namespace ui {
 
         // removed nodes stay alive because application widgets may retain raw child pointers.
         std::vector<std::unique_ptr<Node>> m_detached_nodes;
-        std::vector<std::string> m_variable_names;
         uint64_t m_target_identity = 0;
         uint64_t m_hover_identity = 0;
-        int m_inspected_style = 0;
         float m_node_list_ratio = 0.6F;
         double m_overlay_hover_started = -1.0;
         ImGuiKeyChord m_hotkey = ImGuiMod_Shift | ImGuiKey_D;

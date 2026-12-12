@@ -142,9 +142,7 @@ TEST_CASE("wrap measures and allocates each line in either direction", "[layout]
     SECTION("fit main limits and fractional insets") {
         row.set_size(size({fit(), px(0), px(160)}, fit()));
         row.set_spacing(0);
-        row.configure_all_styles([main](Style& style) {
-            style.padding(main == 0 ? BoxInsets{0.1F, 0.2F} : BoxInsets{0.2F, 0.1F});
-        });
+        row.style().padding(main == 0 ? BoxInsets{0.1F, 0.2F} : BoxInsets{0.2F, 0.1F});
         first.set_size(size(px(80), px(20)));
         second.set_size(size(px(80), px(30)));
         third.set_visible(false);
@@ -164,10 +162,10 @@ TEST_CASE("wrap respects box insets margins visibility and oversized items", "[l
     row.set_wrap(StackWrap::Wrap);
     auto& first = row.add<Container>("first");
     first.set_size({px(90), px(20)});
-    first.configure_all_styles([](Style& style) { style.margin({5, 3, 5, 7}); });
+    first.style().margin({5, 3, 5, 7});
     SECTION("outer sizes include box insets and skip inactive children") {
         row.set_size({px(230), fit()});
-        row.configure_all_styles([](Style& style) { style.padding({10, 5}).border(BorderEdge{2, BorderType::Solid}); });
+        row.style().padding({10, 5}).border(BorderEdge{2, BorderType::Solid});
         auto& second = row.add<LayoutProbeNode>(ImVec2{100, 40});
         auto& oversized = row.add<LayoutProbeNode>(ImVec2{250, 25});
         row.add<LayoutProbeNode>(ImVec2{300, 300}).set_visible(false);
@@ -276,7 +274,7 @@ TEST_CASE("button children stay inside their card when the parent moves and resi
     root.set_size({px(600.0F), px(400.0F)});
     auto& button = root.add<ButtonWidget>("", LayoutSize{percent(50), percent(50)});
     button.set_anchor(Anchor::Center);
-    button.configure_all_styles([](Style& style) { style.padding({12.0F, 12.0F}).border(BorderEdge{0.0F, BorderType::None}); });
+    button.style().padding({12.0F, 12.0F}).border(BorderEdge{0.0F, BorderType::None});
     auto& content = button.add<Container>("card-content");
     content.set_size({grow(), grow()});
     content.set_anchor(Anchor::Center);
@@ -314,7 +312,7 @@ TEST_CASE("button children stay inside their card when the parent moves and resi
 TEST_CASE("buttons arrange flowing children and fit their measured sizes", "[layout][Widget][regression]") {
     ui_test::ImGuiContext context({500.0F, 300.0F});
     ButtonWidget button("");
-    button.configure_all_styles([](Style& style) { style.padding({5.0F, 7.0F}).border(BorderEdge{0.0F, BorderType::None}); });
+    button.style().padding({5.0F, 7.0F}).border(BorderEdge{0.0F, BorderType::None});
     button.set_direction(StackDirection::Horizontal);
     button.set_spacing(10.0F);
     auto& first = button.add<LayoutProbeNode>(ImVec2{40.0F, 30.0F});
@@ -338,31 +336,29 @@ TEST_CASE("buttons arrange flowing children and fit their measured sizes", "[lay
     CHECK(custom_second.layout().visual_rect().min.x - custom_first.layout().visual_rect().max.x == Catch::Approx(10.0F));
 }
 
-TEST_CASE("style size resolves independently for each visual state", "[layout][Style][size]") {
+TEST_CASE("style size resolves fit and fixed requests", "[layout][Style][size]") {
     ui_test::ImGuiContext context({500.0F, 300.0F});
     ButtonWidget button("MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM");
-    button.configure_all_styles([](Style& style) { style.padding({}).border(BorderEdge{0.0F, BorderType::None}); });
+    button.style().padding({}).border(BorderEdge{0.0F, BorderType::None});
     button.set_size({px(240.0F), px(44.0F)});
-    button.style(StyleType::HOVER).width(fit()).height(fit());
-    button.style(StyleType::ACTIVE).size({px(120.0F), px(30.0F)});
 
     ui_test::draw_node(button, "state-size");
     CHECK(button.layout().size().x == Catch::Approx(240.0F));
     CHECK(button.layout().size().y == Catch::Approx(44.0F));
 
-    button.set_visual_style(StyleType::HOVER);
+    button.style().width(fit()).height(fit());
     button.update(0.1F);
     ui_test::draw_node(button, "state-size");
     CHECK(button.layout().size().x > 240.0F);
     CHECK(button.layout().size_spec().width.mode == LayoutSizeMode::Fit);
 
-    button.set_visual_style(StyleType::ACTIVE);
+    button.style().size({px(120.0F), px(30.0F)});
     button.update(0.1F);
     ui_test::draw_node(button, "state-size");
     CHECK(button.layout().size().x == Catch::Approx(120.0F));
     CHECK(button.layout().size().y == Catch::Approx(30.0F));
 
-    button.set_visual_style(StyleType::DEFAULT);
+    button.style().size({px(240.0F), px(44.0F)});
     button.update(0.1F);
     ui_test::draw_node(button, "state-size");
     CHECK(button.layout().size().x == Catch::Approx(240.0F));
@@ -372,14 +368,13 @@ TEST_CASE("style size resolves independently for each visual state", "[layout][S
 TEST_CASE("style size transition interpolates the resolved layout extent", "[layout][Style][size]") {
     ui_test::ImGuiContext context({500.0F, 300.0F});
     ButtonWidget button("MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM");
-    button.configure_all_styles([](Style& style) { style.padding({}).border(BorderEdge{0.0F, BorderType::None}); });
+    button.style().padding({}).border(BorderEdge{0.0F, BorderType::None});
     button.set_size({px(160.0F), px(44.0F)});
-    button.style(StyleType::HOVER).size({fit(), px(44.0F)}, {0.1F, easing::linear});
 
     ui_test::draw_node(button, "state-size-transition");
     CHECK(button.layout().size().x == Catch::Approx(160.0F));
 
-    button.set_visual_style(StyleType::HOVER);
+    button.style().size({fit(), px(44.0F)}, {0.1F, easing::linear});
     button.update(0.05F);
     ui_test::draw_node(button, "state-size-transition");
     const float middle = button.layout().size().x;
@@ -505,12 +500,12 @@ TEST_CASE("flexible content keeps footer at the bottom while footer determines f
     ui_test::ImGuiContext context({320.0F, 220.0F});
     Container root("footer-root");
     root.set_size({fit(), px(180.0F)});
-    root.configure_all_styles([](Style& style) { style.border(BorderEdge{0.0F, BorderType::None}).padding({}); });
+    root.style().border(BorderEdge{0.0F, BorderType::None}).padding({});
     root.add<MeasuredLayoutNode>(ImVec2{24.0F, 24.0F});
     root.add<Container>("body").set_size({grow(), grow()});
     auto& footer = root.add<Container>("footer", StackDirection::Horizontal);
     footer.set_size({fit(), fit()});
-    footer.configure_all_styles([](Style& style) { style.border(BorderEdge{0.0F, BorderType::None}).padding({}); });
+    footer.style().border(BorderEdge{0.0F, BorderType::None}).padding({});
     for (int index = 0; index < 3; ++index)
         footer.add<MeasuredLayoutNode>(ImVec2{40.0F, 24.0F});
 
@@ -588,12 +583,12 @@ TEST_CASE("nested fit containers preserve content through padding resize and ins
     auto& wrapper = root.add<Container>("wrapper", StackDirection::Horizontal);
     wrapper.set_size({grow(), fit()});
     wrapper.set_content_alignment(Anchor::CenterLeft);
-    wrapper.configure_all_styles([](Style& style) { style.padding({10.0F, 8.0F}); });
+    wrapper.style().padding({10.0F, 8.0F});
 
     auto& inner = wrapper.add<Container>("inner", StackDirection::Horizontal);
     inner.set_size({grow(), fit()});
     inner.set_content_alignment(Anchor::CenterLeft);
-    inner.configure_all_styles([](Style& style) { style.padding({10.0F, 8.0F}).border(BorderEdge{2.0F, BorderType::Solid}); });
+    inner.style().padding({10.0F, 8.0F}).border(BorderEdge{2.0F, BorderType::Solid});
     auto& content = inner.add<MeasuredLayoutNode>(ImVec2{40.0F, 13.0F});
     content.set_size({grow(), grow()});
 
@@ -612,7 +607,7 @@ TEST_CASE("nested fit containers preserve content through padding resize and ins
     REQUIRE(wrapper.layout().size().y == Catch::Approx(initial_height));
     REQUIRE(content.layout().size().y >= content.layout().intrinsic_size().y);
 
-    wrapper.configure_all_styles([](Style& style) { style.padding({20.0F, 16.0F}); });
+    wrapper.style().padding({20.0F, 16.0F});
     root.set_size({px(180.0F), px(180.0F)});
     draw_frame();
     REQUIRE(inner.layout().size().x == Catch::Approx(140.0F));
@@ -1026,7 +1021,7 @@ TEST_CASE("fit content stack remeasures after direction and spacing changes") {
     Container stack("fit-content-remeasure");
     stack.set_size({fit(), fit()});
     stack.set_spacing(4.0F);
-    stack.configure_all_styles([](Style& style) { style.padding({7.0F, 5.0F}); });
+    stack.style().padding({7.0F, 5.0F});
     auto& first = stack.add<LayoutProbeNode>(ImVec2{30.0F, 10.0F});
     auto& second = stack.add<LayoutProbeNode>(ImVec2{50.0F, 20.0F});
 
@@ -1145,7 +1140,7 @@ TEST_CASE("horizontal flow follows intrinsic size changes across native items") 
     auto& stack = root.add<Container>("stack", StackDirection::Horizontal);
     stack.set_size({px(620.0F), px(120.0F)});
     stack.set_spacing(8.0F);
-    stack.configure_all_styles([](Style& style) { style.padding({8.0F, 8.0F}); });
+    stack.style().padding({8.0F, 8.0F});
     auto& measured = stack.add<MeasuredLayoutNode>(ImVec2{60.0F, 20.0F});
     stack.add<FixedItemNode>(ImVec2{180.0F, 30.0F});
     stack.add<LayoutProbeNode>("after-native", ImVec2{30.0F, 20.0F});
@@ -1211,7 +1206,7 @@ TEST_CASE("stack resolves percentage children from its content box", "[layout]")
     stack.style().padding({});
     auto& child = stack.add<Container>("percentage");
     child.set_size({percent(50.0F), percent(50.0F)});
-    child.configure_all_styles([](Style& style) { style.padding({10.0F, 5.0F}).box_sizing(BoxSizing::ContentBox); });
+    child.style().padding({10.0F, 5.0F}).box_sizing(BoxSizing::ContentBox);
 
     ui_test::draw_node(stack, "percentage-stack-test");
 
@@ -1305,7 +1300,7 @@ TEST_CASE("font inheritance remeasures content after style changes and reattachm
     };
 
     draw_frame();
-    parent.configure_all_styles([large_font](Style& style) { style.font(large_font); });
+    parent.style().font(large_font);
     draw_frame();
 
     const Rect text = stack.children()[0]->layout().visual_rect();
@@ -1374,9 +1369,7 @@ TEST_CASE("resizable container stays within its parent bounds") {
     ResizableContainer resizable("resizable");
     InputRouter router;
     resizable.set_input_router(&router);
-    resizable.configure_all_styles([sizing](Style& style) {
-        style.padding({5.0F, 7.0F}).border(BorderEdge{2.0F, BorderType::Solid}).box_sizing(sizing);
-    });
+    resizable.style().padding({5.0F, 7.0F}).border(BorderEdge{2.0F, BorderType::Solid}).box_sizing(sizing);
     const ImVec2 insets = sizing == BoxSizing::ContentBox ? ImVec2{14.0F, 18.0F} : ImVec2{};
     resizable.set_size({px(80.0F - insets.x), px(60.0F - insets.y)});
     resizable.set_resize(ResizeAxes::Both);
@@ -1529,15 +1522,13 @@ TEST_CASE("transparent anchored layers keep children at the layer origin", "[Lay
     ui_test::ImGuiContext context({320.0F, 220.0F});
     Container root("anchored-layer-root");
     root.set_size({px(180.0F), px(120.0F)});
-    root.configure_all_styles([](Style& style) { style.border(BorderEdge{0.0F, BorderType::None}).padding({}); });
+    root.style().border(BorderEdge{0.0F, BorderType::None}).padding({});
     auto& layer = root.add<LayerContainer>("anchored-layer");
     layer.set_size({fit(), fit()});
     layer.set_anchor(Anchor::BottomRight);
-    layer.configure_all_styles([](Style& style) {
-        style.background_color(rgba(0, 0, 0, 0));
-        style.border(BorderEdge{0.0F, BorderType::None});
-        style.padding({});
-    });
+    layer.style().background_color(rgba(0, 0, 0, 0));
+    layer.style().border(BorderEdge{0.0F, BorderType::None});
+    layer.style().padding({});
     auto& child = layer.add<MeasuredLayoutNode>(ImVec2{24.0F, 24.0F});
 
     const auto check_position = [&] {
@@ -1552,9 +1543,9 @@ TEST_CASE("transparent anchored layers keep children at the layer origin", "[Lay
     };
 
     check_position();
-    layer.configure_all_styles([](Style& style) { style.background_color(rgba(20, 24, 32, 240)); });
+    layer.style().background_color(rgba(20, 24, 32, 240));
     check_position();
-    layer.configure_all_styles([](Style& style) { style.background_color(rgba(0, 0, 0, 0)); });
+    layer.style().background_color(rgba(0, 0, 0, 0));
     check_position();
 }
 
@@ -1563,7 +1554,7 @@ TEST_CASE("inline layer padding scopes descendant layout") {
     Container root("padded-layer-root");
     root.set_size({px(180.0F), px(120.0F)});
     auto& layer = root.add<LayerContainer>("padded-layer", LayerMode::Inline);
-    layer.configure_all_styles([](Style& style) { style.padding({17.0F, 13.0F}); });
+    layer.style().padding({17.0F, 13.0F});
     auto& probe = layer.add<LayoutProbeNode>("probe", ImVec2{20.0F, 10.0F});
 
     ui_test::draw_window("padded-layer-window", {320.0F, 220.0F}, [&] { root.draw(); });
@@ -1598,7 +1589,7 @@ TEST_CASE("inline layers scale vertices across reused child windows", "[LayerCon
     root.set_size({px(200.0F), px(120.0F)});
     auto& layer = root.add<TransformLayer>();
     layer.set_size({px(100.0F), px(60.0F)});
-    layer.configure_all_styles([](Style& style) { style.padding({1.0F, 1.0F}).scale(0.0F); });
+    layer.style().padding({1.0F, 1.0F}).scale(0.0F);
     layer.animate().to(StyleAnimationProperty::Scale, ImVec2{1.0F, 1.0F}, {0.2F});
 
     for (int frame = 0; frame < 3; ++frame) {
@@ -1632,7 +1623,7 @@ TEST_CASE("font size changes remeasure inherited text without loading another fo
     ui_test::draw_node(root, "dynamic-font-window");
     const ImVec2 small = text.layout().visual_rect().size();
 
-    root.configure_all_styles([](Style& style) { style.font_size(28.0F); });
+    root.style().font_size(28.0F);
     ui_test::draw_node(root, "dynamic-font-window");
 
     REQUIRE(text.font() == font);
@@ -1992,12 +1983,11 @@ TEST_CASE("inline overlay keeps resizable children valid while the parent scroll
         .placement = {.anchor = Anchor::TopRight, .origin = Anchor::TopRight},
         .in_flow = false,
     });
-    panel.configure_all_styles([](Style& style) {
-        style.padding({14.0F, 14.0F})
-            .background_color(rgb(0.1F, 0.1F, 0.1F))
-            .border(BorderEdge{1.0F, BorderType::Solid})
-            .border_color(rgb(0.5F, 0.5F, 0.5F));
-    });
+    panel.style()
+        .padding({14.0F, 14.0F})
+        .background_color(rgb(0.1F, 0.1F, 0.1F))
+        .border(BorderEdge{1.0F, BorderType::Solid})
+        .border_color(rgb(0.5F, 0.5F, 0.5F));
     auto& controls = panel.add<Container>("dynamic-node-controls");
     controls.set_size({fit(), fit()});
     controls.set_spacing(8.0F);
@@ -2012,7 +2002,7 @@ TEST_CASE("inline overlay keeps resizable children valid while the parent scroll
     auto& resize = list.add<ResizableContainer>("dynamic-nodes");
     resize.set_size({px(80.0F), grow()});
     resize.set_resize(ResizeAxes::Both).set_scrollable(true);
-    resize.configure_all_styles([](Style& style) { style.padding({20.0F, 20.0F}).background_color(rgb(0.2F, 0.2F, 0.2F)); });
+    resize.style().padding({20.0F, 20.0F}).background_color(rgb(0.2F, 0.2F, 0.2F));
     resize.add<LayoutProbeNode>("row", ImVec2{80.0F, 200.0F});
 
     ui_test::ImGuiContext context({240.0F, 160.0F});
@@ -2173,7 +2163,7 @@ TEST_CASE("virtual layout creates visible rows lazily and reuses the caller cach
     std::map<size_t, VirtualRow*> cache;
     list.set_input_router(&router);
     static_cast<Container&>(list).set_spacing(3.0F);
-    list.configure_all_styles([](ui::Style& style) { style.padding({7.0F, 5.0F}); });
+    list.style().padding({7.0F, 5.0F});
     set_virtual_items(list, 1000, drawn, cache);
     REQUIRE(list.item_count() == 1000);
     REQUIRE(list.children().empty());

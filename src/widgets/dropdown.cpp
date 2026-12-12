@@ -20,7 +20,6 @@ public:
 
 private:
     bool paint() override;
-    void draw_children() override;
     void on_layout() override;
     void apply_theme_defaults(const Theme& theme) override;
     void on_update(float dt) override;
@@ -58,18 +57,26 @@ public:
 
 protected:
     void apply_theme_defaults(const Theme& theme) override {
-        configure_all_styles([&theme](Style& style) {
-            style.color(theme.text_color)
-                .background_color(theme.transparent)
-                .padding({10.0F, 4.0F})
-                .border(BorderEdge{0.0F, BorderType::None})
-                .border_radius(0.0f)
-                .cursor(ImGuiMouseCursor_Hand);
-        });
+        style()
+            .color(theme.text_color)
+            .background_color(theme.transparent)
+            .padding({10.0F, 4.0F})
+            .border(BorderEdge{0.0F, BorderType::None})
+            .border_radius(0.0f)
+            .cursor(ImGuiMouseCursor_Hand);
 
-        style(StyleType::HOVER).background_color(theme.controls.hover_color);
-        style(StyleType::ACTIVE).background_color(theme.controls.active_color);
-        style(StyleType::DISABLED).color(theme.text_secondary_color).cursor(ImGuiMouseCursor_NotAllowed);
+        set_highlight_color(theme.controls.hover_color);
+    }
+
+    buttonBackground background_colors(const ComputedStyle& style) const override {
+        auto background = ButtonWidget::background_colors(style);
+        const auto* current_theme = theme();
+        const auto input = input_state();
+        const bool selected = m_owner.m_options[m_index].value == m_owner.m_value.value();
+        if (current_theme != nullptr && enabled() && selected && !input.hovered && !input.active && !input.focused) {
+            background.current = current_theme->controls.active_color;
+        }
+        return background;
     }
 
 private:
@@ -132,11 +139,17 @@ private:
         );
     }
 
-    void input_state_changed() override {
-        StyledNode::input_state_changed();
-        if (m_owner.is_open()) {
-            set_visual_style(StyleType::ACTIVE);
+    void paint_surface(const PaintContext& context) const override {
+        const auto* current_theme = theme();
+        const auto input = subtree_input_state();
+        if (current_theme == nullptr || !enabled() || (!m_owner.is_open() && !input.hovered && !input.active)) {
+            Widget::paint_surface(context);
+            return;
         }
+
+        const auto& controls = current_theme->controls;
+        const auto& background = m_owner.is_open() || input.active ? controls.active_color : controls.hover_color;
+        context.painter.frame_surface(context.rect, context.style, background);
     }
 
     DropdownWidget& m_owner;
@@ -163,14 +176,13 @@ void DropdownBody::on_layout() {
 }
 
 void DropdownBody::apply_theme_defaults(const Theme& theme) {
-    configure_all_styles([&theme](Style& style) {
-        style.color(theme.text_color)
-            .background_color(theme.controls.background_color)
-            .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
-            .border_color(theme.controls.border_color)
-            .border_radius(theme.controls.rounding)
-            .padding({});
-    });
+    style()
+        .color(theme.text_color)
+        .background_color(theme.controls.background_color)
+        .border(BorderEdge{theme.controls.border_thickness, BorderType::Solid})
+        .border_color(theme.controls.border_color)
+        .border_radius(theme.controls.rounding)
+        .padding({});
 }
 
 void DropdownBody::rebuild_options() {
@@ -213,24 +225,6 @@ bool DropdownBody::paint() {
     return false;
 }
 
-void DropdownBody::draw_children() {
-    std::size_t index = 0;
-    for (const auto& child : m_owner.m_option_list->children()) {
-        if (child->removal_pending()) continue;
-
-        auto& option = static_cast<DropdownOptionNode&>(*child);
-        const InputState& input = option.input_state();
-        if (!input.hovered && !input.active && !input.focused) {
-            option.set_visual_style(
-                m_owner.m_options[index].value == m_owner.m_value.value() ? StyleType::ACTIVE : StyleType::DEFAULT
-            );
-        }
-        ++index;
-    }
-
-    Container::draw_children();
-}
-
 void DropdownBody::on_update(float) {
     if (m_owner.m_visibility != DropdownVisibility::Closing || opacity() > VISIBILITY_OPACITY_THRESHOLD) {
         return;
@@ -257,7 +251,6 @@ void DropdownWidget::open() {
     m_visibility = DropdownVisibility::Open;
     m_body->open_popup();
 
-    m_trigger->set_open_style(true);
     m_body->set_input_enabled(true);
     m_body->fade_in({TRANSITION_DURATION, easing::linear});
 }
@@ -270,7 +263,6 @@ void DropdownWidget::close() {
     m_visibility = DropdownVisibility::Closing;
     auto& router = surface().input_router();
     if (m_body->contains(router.focused_node())) router.set_focus(m_trigger);
-    m_trigger->set_open_style(false);
 
     // keep the body registered while it fades out. closing rows cannot be selected.
     m_body->set_input_enabled(true);
@@ -332,30 +324,20 @@ void DropdownWidget::event(UiEvent& event) {
 void DropdownWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
 
-    configure_all_styles([&theme](Style& style) {
-        style.font_size(theme.controls.font_size)
-            .color(theme.text_color)
-            .background_color(theme.transparent)
-            .border_color(theme.controls.border_color)
-            .border(BorderEdge{0.0F, BorderType::None})
-            .border_radius(theme.controls.rounding)
-            .border_thickness(theme.controls.border_thickness)
-            .padding({});
-    });
+    style()
+        .font_size(theme.controls.font_size)
+        .color(theme.text_color)
+        .background_color(theme.transparent)
+        .border_color(theme.controls.border_color)
+        .border(BorderEdge{0.0F, BorderType::None})
+        .border_radius(theme.controls.rounding)
+        .border_thickness(theme.controls.border_thickness)
+        .padding({});
 
     m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
     update_label_layout();
     m_label_node->style().color(theme.text_color);
-    m_trigger->configure_all_styles([&theme](Style& style) { style.control(theme).cursor(ImGuiMouseCursor_Hand); });
-    m_trigger->style(StyleType::HOVER).background_color(theme.controls.hover_color);
-    m_trigger->style(StyleType::ACTIVE).background_color(theme.controls.active_color);
-    m_trigger->style(StyleType::DISABLED)
-        .color(theme.text_secondary_color)
-        .background_color(theme.background_secondary_color)
-        .border_color(theme.border_color)
-        .cursor(ImGuiMouseCursor_NotAllowed);
-    m_label_node->style(StyleType::DISABLED).color(theme.text_secondary_color);
-    style(StyleType::DISABLED).cursor(ImGuiMouseCursor_NotAllowed);
+    m_trigger->style().control(theme).cursor(ImGuiMouseCursor_Hand);
 }
 
 DropdownWidget& DropdownWidget::set_label(std::string label, LabelPlacement placement) {

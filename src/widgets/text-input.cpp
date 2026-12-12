@@ -182,48 +182,57 @@ void TextInputWidget::event(UiEvent& event) {
 
 void TextInputWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
-
-    const TransitionSpec transition{0.25F, easing::out_quad};
+    style().font_size(theme.controls.font_size).padding({}).border(BorderEdge{0.0f, BorderType::None});
 
     m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
     set_label_layout(m_label_placement, m_label_spacing);
 
     m_input_node->set_spacing(theme.metrics.item_inner_spacing.x);
+    m_input_node->style().control(theme);
+
+    m_field_node->set_size({grow(), grow()});
+    m_field_node->style()
+        .color(theme.text_color)
+        .background_color(theme.transparent)
+        .padding({})
+        .border(BorderEdge{0.0F, BorderType::None});
+
     m_leading->set_spacing(theme.metrics.item_inner_spacing.x);
     m_trailing->set_spacing(theme.metrics.item_inner_spacing.x);
     m_icon_node->set_size({px(18.0F), px(18.0F)});
-    m_field_node->set_size({grow(), grow()});
+    m_icon_node->style().color(theme.text_secondary_color);
 
-    configure_all_styles([&theme](Style& style) {
-        style.font_size(theme.controls.font_size).padding({}).border(BorderEdge{0.0f, BorderType::None});
-    });
-
-    m_input_node->configure_all_styles([&theme, transition](Style& style) { style.control(theme, transition); });
-
-    for (StyleType type : {StyleType::ACTIVE, StyleType::FOCUS}) {
-        m_input_node->style(type)
-            .background_color(theme.controls.active_color, transition)
-            .border_color(theme.accent_color, transition);
+    if (const auto input = input_state(); input.hovered || input.active || input.focused) {
+        update_frame_appearance(theme);
     }
-    m_input_node->style(StyleType::HOVER).background_color(theme.controls.hover_color, transition);
-    m_input_node->style(StyleType::DISABLED).background_color(theme.background_secondary_color).border_color(theme.border_color);
-    style(StyleType::DISABLED).cursor(ImGuiMouseCursor_NotAllowed);
-
-    m_field_node->configure_all_styles([&theme](Style& style) {
-        style.color(theme.text_color).background_color(theme.transparent).padding({}).border(BorderEdge{0.0F, BorderType::None});
-    });
-    m_icon_node->configure_all_styles([&theme](Style& style) { style.color(theme.text_secondary_color); });
-    m_icon_node->style(StyleType::HOVER).color(theme.text_color);
-    m_icon_node->style(StyleType::ACTIVE).color(theme.text_color);
-    m_icon_node->style(StyleType::DISABLED).color(theme.text_secondary_color);
 }
 
 void TextInputWidget::input_state_changed() {
     Container::input_state_changed();
+    if (const auto* current_theme = theme()) {
+        update_frame_appearance(*current_theme);
+    }
+}
 
-    const InputState& state = input_state();
-    m_input_node->set_interaction_style(state.hovered, state.active, state.focused);
-    m_icon_node->set_interaction_style(state.hovered, state.active, state.focused);
+void TextInputWidget::update_frame_appearance(const Theme& theme) {
+    constexpr TransitionSpec transition{0.25f, easing::out_quad};
+    const auto input = input_state();
+    const bool focused = enabled() && (input.active || input.focused);
+    const bool hovered = enabled() && input.hovered;
+    auto animation = frame().animate();
+    if (focused) {
+        animation.to(StyleAnimationProperty::BackgroundColor, theme.controls.active_color, transition)
+            .to(StyleAnimationProperty::BorderColor, theme.accent_color, transition);
+    } else if (hovered) {
+        animation.to(StyleAnimationProperty::BackgroundColor, theme.controls.hover_color, transition)
+            .to(StyleAnimationProperty::BorderColor, theme.accent_hover_color, transition);
+    } else {
+        animation.release(StyleAnimationProperty::BackgroundColor, transition)
+            .release(StyleAnimationProperty::BorderColor, transition);
+    }
+
+    const auto& tint = hovered || (enabled() && input.active) ? theme.text_color : theme.text_secondary_color;
+    icon().style().color(tint);
 }
 
 Rect TextInputWidget::hit_rect(Rect) const {

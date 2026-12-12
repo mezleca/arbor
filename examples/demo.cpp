@@ -193,20 +193,18 @@ protected:
         if (m_tone == DemoPanelTone::Tertiary) background = &theme.background_tertiary_color;
         if (m_tone == DemoPanelTone::ACCENT) background = &theme.accent_color;
 
-        configure_all_styles([&](Style& style) {
-            style.padding(BoxInsets{m_padding.x, m_padding.y})
-                .background_color(*background)
-                .border(m_border)
-                .border_color(m_accent_border ? theme.accent_color : theme.border_color)
-                .border_radius(4.0F)
-                .box_shadow(m_shadow ? BoxShadow{
-                                           .offset = {0.0F, 8.0F},
-                                           .blur = 18.0F,
-                                           .spread = 2.0F,
-                                           .color = rgba(0.0F, 0.0F, 0.0F, 0.45F),
-                                       }
-                                 : BoxShadow{});
-        });
+        style().padding(BoxInsets{m_padding.x, m_padding.y})
+            .background_color(*background)
+            .border(m_border)
+            .border_color(m_accent_border ? theme.accent_color : theme.border_color)
+            .border_radius(4.0F)
+            .box_shadow(m_shadow ? BoxShadow{
+                                       .offset = {0.0F, 8.0F},
+                                       .blur = 18.0F,
+                                       .spread = 2.0F,
+                                       .color = rgba(0.0F, 0.0F, 0.0F, 0.45F),
+                                   }
+                             : BoxShadow{});
     }
 
 private:
@@ -227,11 +225,10 @@ public:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         DemoPanel::apply_theme_defaults(theme);
-        configure_all_styles([](Style& style) {
-            style.background_color(rgb(0.0F, 0.0F, 0.0F))
-                .border(BorderEdge{1.0F, BorderType::Solid})
-                .border_color(rgb(0.5F, 0.5F, 0.5F));
-        });
+        style()
+            .background_color(rgb(0.0F, 0.0F, 0.0F))
+            .border(BorderEdge{1.0F, BorderType::Solid})
+            .border_color(rgb(0.5F, 0.5F, 0.5F));
     }
 
     void on_draw_end() override {
@@ -258,19 +255,17 @@ protected:
     void apply_theme_defaults(const Theme& theme) override {
         DemoPanel::apply_theme_defaults(theme);
         const Color background = gradient(m_type, {{0.0F, theme.accent_hover_color}, {1.0F, theme.background_tertiary_color}});
-        configure_all_styles([&](Style& style) {
-            style.background_color(background);
-            if (m_type == GradientType::Radial) {
-                style.box_shadow({
-                    .offset = {0.0F, 8.0F},
-                    .blur = 18.0F,
-                    .spread = 2.0F,
-                    .color = gradient(
-                        GradientType::Radial, {{0.0F, rgba(0.26F, 0.59F, 0.98F, 0.55F)}, {1.0F, rgba(0.26F, 0.59F, 0.98F, 0.0F)}}
-                    ),
-                });
-            }
-        });
+        style().background_color(background);
+        if (m_type == GradientType::Radial) {
+            style().box_shadow({
+                .offset = {0.0F, 8.0F},
+                .blur = 18.0F,
+                .spread = 2.0F,
+                .color = gradient(
+                    GradientType::Radial, {{0.0F, rgba(0.26F, 0.59F, 0.98F, 0.55F)}, {1.0F, rgba(0.26F, 0.59F, 0.98F, 0.0F)}}
+                ),
+            });
+        }
     }
 
 private:
@@ -362,14 +357,13 @@ protected:
 
     void apply_theme_defaults(const Theme& theme) override {
         LayerContainer::apply_theme_defaults(theme);
-        configure_all_styles([&theme](Style& style) {
-            style.font_size(16.0f)
-                .background_color(theme.background_secondary_color)
-                .padding({14.0F, 14.0F})
-                .border(BorderEdge{1.0F, BorderType::Solid})
-                .border_color(theme.accent_color)
-                .border_radius(8.0F);
-        });
+        style()
+            .font_size(16.0f)
+            .background_color(theme.background_secondary_color)
+            .padding({14.0F, 14.0F})
+            .border(BorderEdge{1.0F, BorderType::Solid})
+            .border_color(theme.accent_color)
+            .border_radius(8.0F);
     }
 };
 
@@ -391,11 +385,9 @@ public:
     void apply_theme_defaults(const Theme& theme) override {
         DemoPanel::apply_theme_defaults(theme);
 
-        configure_all_styles([&theme](Style& style) {
-            style.background_color(rgba(0, 0, 0, 0));
-            style.blur(11);
-            style.border(BorderEdge{1.0F, BorderType::Solid});
-        });
+        style().background_color(rgba(0, 0, 0, 0));
+        style().blur(11);
+        style().border(BorderEdge{1.0F, BorderType::Solid});
     }
 };
 
@@ -408,7 +400,7 @@ public:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         TextWidget::apply_theme_defaults(theme);
-        configure_all_styles([](Style& style) { style.padding({}).background_color(rgba(0, 0, 0, 0)); });
+        style().padding({}).background_color(rgba(0, 0, 0, 0));
     }
 
 private:
@@ -450,15 +442,14 @@ public:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         m_fill_color = theme.accent_color;
-        configure_all_styles([&theme](Style& style) {
-            style.font_size(14.0f)
-                .color(theme.text_color)
-                .background_color(theme.background_tertiary_color)
-                .border(BorderEdge{1.0F, BorderType::Solid})
-                .border_color(theme.border_color)
-                .border_radius(theme.controls.rounding)
-                .border_thickness(theme.controls.border_thickness);
-        });
+        style()
+            .font_size(14.0f)
+            .color(theme.text_color)
+            .background_color(theme.background_tertiary_color)
+            .border(BorderEdge{1.0F, BorderType::Solid})
+            .border_color(theme.border_color)
+            .border_radius(theme.controls.rounding)
+            .border_thickness(theme.controls.border_thickness);
     }
 
     void on_update(float) override {
@@ -522,13 +513,12 @@ public:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         ResizableContainer::apply_theme_defaults(theme);
-        configure_all_styles([&theme](Style& style) {
-            style.background_color(theme.background_tertiary_color)
-                .border(BorderEdge{0.0F, BorderType::None})
-                .border_radius(4.0F)
-                .padding({20.0F, 20.0F})
-                .cursor(ImGuiMouseCursor_ResizeNWSE);
-        });
+        style()
+            .background_color(theme.background_tertiary_color)
+            .border(BorderEdge{0.0F, BorderType::None})
+            .border_radius(4.0F)
+            .padding({20.0F, 20.0F})
+            .cursor(ImGuiMouseCursor_ResizeNWSE);
     }
 };
 
@@ -546,12 +536,11 @@ public:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         Container::apply_theme_defaults(theme);
-        configure_all_styles([&theme](Style& style) {
-            style.padding({8.0F, 8.0F})
-                .background_color(theme.background_tertiary_color)
-                .border(BorderEdge{0.0F, BorderType::None})
-                .border_radius(4.0F);
-        });
+        style()
+            .padding({8.0F, 8.0F})
+            .background_color(theme.background_tertiary_color)
+            .border(BorderEdge{0.0F, BorderType::None})
+            .border_radius(4.0F);
     }
 };
 
@@ -565,7 +554,7 @@ public:
         auto& page = add<Container>(std::move(label));
         page.set_size({grow(), grow()});
         page.set_spacing(2.0f);
-        page.configure_all_styles([](Style& style) { style.padding({16.0F, 12.0F}); });
+        page.style().padding({16.0F, 12.0F});
         page.set_scrollable(true);
         return page;
     }
@@ -629,9 +618,7 @@ private:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         Container::apply_theme_defaults(theme);
-        configure_all_styles([&theme](Style& style) {
-            style.padding({12.0F, 12.0F}).background_color(theme.background_secondary_color);
-        });
+        style().padding({12.0F, 12.0F}).background_color(theme.background_secondary_color);
     }
 
 private:
@@ -732,6 +719,20 @@ void DemoScreen::setup_textures(Container& page) {
     m_texture_list->set_spacing(6.0f);
 }
 
+class demoOverflowButton final : public ButtonWidget {
+public:
+    explicit demoOverflowButton(std::string text) : ButtonWidget(std::move(text), {px(240.0f), px(44.0f)}) {
+        style().overflow(Overflow::Hidden);
+    }
+
+private:
+    void input_state_changed() override {
+        ButtonWidget::input_state_changed();
+        const auto input = input_state();
+        style().width(input.hovered && !input.active ? fit() : px(240.0f), {0.1f, easing::out_quad});
+    }
+};
+
 void DemoScreen::setup_buttons(Container& widgets) {
     auto& buttons = widgets.add<TreeContainer>("Buttons & child content");
     buttons.set_spacing(10.0F);
@@ -754,35 +755,16 @@ void DemoScreen::setup_buttons(Container& widgets) {
     auto& disabled = buttons.add<ButtonWidget>("disabled button", LayoutSize{px(220.0F), fit()});
     disabled.set_enabled(false);
 
-    // set_size writes the compact size to every style state. hover keeps the compact height and measures the
-    // label with fit() on the width, so only the horizontal extent grows while hovered.
     const LayoutSize compact{px(240.0F), px(44.0F)};
-    const LayoutSize hover_size{fit(), compact.height};
-    constexpr TransitionSpec hover_transition{0.1F, easing::out_quad};
-    const Theme& theme = surface().theme();
-    const auto configure_hover = [&theme, hover_transition](ButtonWidget& button, LayoutSize size) {
-        button.style(StyleType::HOVER)
-            .size(size, hover_transition)
-            .background_color(theme.controls.hover_color, hover_transition)
-            .border_color(theme.accent_hover_color, hover_transition);
-    };
 
-    auto& clipped_label =
-        buttons.add<ButtonWidget>("this label is wider than the button and stays clipped by overflow: hidden", compact);
-    clipped_label.style().overflow(Overflow::Hidden);
-    configure_hover(clipped_label, hover_size);
+    buttons.add<demoOverflowButton>("this label is clipped by overflow: hidden until hover expands the button");
 
-    auto& ellipsized_label =
-        buttons.add<ButtonWidget>("this label uses overflow: hidden with an ellipsis until hover grows the button", compact);
-    ellipsized_label.style().overflow(Overflow::Hidden);
+    auto& ellipsized_label = buttons.add<demoOverflowButton>("this label uses an ellipsis until hover expands the button");
     ellipsized_label.set_text_overflow(TextOverflow::Ellipsis);
-    configure_hover(ellipsized_label, hover_size);
 
-    // visible overflow keeps the compact frame in every state and paints the label beyond it.
     auto& escaped_label =
         buttons.add<ButtonWidget>("this label starts wider than the button and escapes with overflow: visible", compact);
     escaped_label.style().overflow(Overflow::Visible);
-    configure_hover(escaped_label, compact);
 
     // on_click changes the label's sibling and starts a rotation relative to the button's current angle.
     auto& status = buttons.add<TextWidget>("no clicks yet");
@@ -946,9 +928,7 @@ void DemoScreen::setup_composed(Container& widgets) {
 
     auto& status = selector_panel.add<DropdownWidget>(std::string("online"), options, "Searchable selector");
     status.set_size({px(300.0f), fit()});
-    status.trigger().configure_all_styles([](Style& style) {
-        style.padding({}).border(BorderEdge{0.0f, BorderType::None}).background_color(rgba(0, 0, 0, 0));
-    });
+    status.trigger().style().padding({}).border(BorderEdge{0.0f, BorderType::None}).background_color(rgba(0, 0, 0, 0));
 
     // replace the trigger default preview while the native field stays focused while options change
     auto& filter = status.trigger().add<TextInputWidget>();
@@ -1071,12 +1051,11 @@ void setup_grow_weights(Surface& ui, Container& layouts) {
              {{"BorderBox", BoxSizing::BorderBox}, {"ContentBox", BoxSizing::ContentBox}},
          }) {
         auto& box = boxes.add<BoxWidget>(label, LayoutSize{px(140.0F), px(60.0F)});
-        box.configure_all_styles([&ui, sizing](Style& style) {
-            style.padding({12.0F, 12.0F})
-                .border(BorderEdge{1.0F, BorderType::Solid})
-                .border_color(ui.theme().accent_color)
-                .box_sizing(sizing);
-        });
+        box.style()
+            .padding({12.0F, 12.0F})
+            .border(BorderEdge{1.0F, BorderType::Solid})
+            .border_color(ui.theme().accent_color)
+            .box_sizing(sizing);
         box.add<TextWidget>(label);
     }
 }
@@ -1386,7 +1365,7 @@ void DemoScreen::on_update(float dt) {
 
 static void apply_border_style(Node& node, BorderType style) {
     if (auto* styled_node = dynamic_cast<StyledNode*>(&node)) {
-        styled_node->configure_all_styles([style](Style& current_style) { current_style.border_style(style); });
+        styled_node->style().border_style(style);
     }
 
     for (const auto& child : node.children()) {
@@ -1466,7 +1445,7 @@ void setup_modal(DemoScreen& demo, Surface& surface, Container& windows) {
     auto& modal_layer = surface.root().add<DemoModalLayer>("##modal-layer");
     modal_layer.set_visible(false);
     modal_layer.set_input_mode(InputMode::Blocker);
-    modal_layer.configure_all_styles([](Style& style) { style.background_color(rgba(0.0F, 0.0F, 0.0F, 0.0F)).blur(5); });
+    modal_layer.style().background_color(rgba(0.0F, 0.0F, 0.0F, 0.0F)).blur(5);
 
     auto& modal = modal_layer.add<DemoPanel>(
         "demo-modal", DemoPanelTone::Secondary, ImVec2{24.0F, 24.0F}, BorderEdge{1.0F, BorderType::Solid}
@@ -1485,9 +1464,7 @@ void setup_modal(DemoScreen& demo, Surface& surface, Container& windows) {
     modal.add<TextWidget>("modal overlay");
     auto& blur = modal.add<NumberInputWidget<int>>(demo.blur(), "backdrop blur");
     blur.set_range(0, 32);
-    blur.on_change([&demo, &modal_layer] {
-        modal_layer.configure_all_styles([&demo](Style& style) { style.blur(demo.blur()); });
-    });
+    blur.on_change([&demo, &modal_layer] { modal_layer.style().blur(demo.blur()); });
 
     auto& close_button = modal.add<ButtonWidget>("close modal", LayoutSize{px(180.0F), px(40.0F)});
 

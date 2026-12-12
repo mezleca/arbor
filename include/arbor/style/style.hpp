@@ -11,15 +11,6 @@ namespace ui {
 
     class VisualState;
 
-    enum class StyleType : uint8_t {
-        DEFAULT = 0,
-        HOVER,
-        ACTIVE,
-        FOCUS,
-        DISABLED,
-        COUNT,
-    };
-
     class Style : public ComputedStyle {
     public:
         using ChangeCallback = void (*)(void*, bool font_changed);
@@ -59,7 +50,6 @@ namespace ui {
         using ComputedStyle::scrollbar_rounding;
         using ComputedStyle::scrollbar_size;
         using ComputedStyle::size;
-        using ComputedStyle::variables;
 
         Style() = default;
 
@@ -69,50 +59,46 @@ namespace ui {
         Style& font_weight(std::optional<FontWeight> value);
         Style& font_slant(std::optional<FontSlant> value);
 
-        StyleVariableStore& variables() {
-            return m_vars;
-        }
-
-        Style& padding(BoxInsets value, TransitionSpec transition = {});
-        Style& padding_left(float value, TransitionSpec transition = {});
-        Style& padding_top(float value, TransitionSpec transition = {});
-        Style& padding_right(float value, TransitionSpec transition = {});
-        Style& padding_bottom(float value, TransitionSpec transition = {});
-        Style& margin(BoxInsets value, TransitionSpec transition = {});
-        Style& margin_left(float value, TransitionSpec transition = {});
-        Style& margin_top(float value, TransitionSpec transition = {});
-        Style& margin_right(float value, TransitionSpec transition = {});
-        Style& margin_bottom(float value, TransitionSpec transition = {});
-        Style& line_height(float value, TransitionSpec transition = {});
+        Style& padding(BoxInsets value);
+        Style& padding_left(float value);
+        Style& padding_top(float value);
+        Style& padding_right(float value);
+        Style& padding_bottom(float value);
+        Style& margin(BoxInsets value);
+        Style& margin_left(float value);
+        Style& margin_top(float value);
+        Style& margin_right(float value);
+        Style& margin_bottom(float value);
+        Style& line_height(float value);
         Style& box_sizing(BoxSizing value);
         Style& overflow(Overflow value);
 
-        /// sets the layout request for this style state. a transition animates the resolved outer extent.
+        /// sets the layout request. a transition animates the resolved outer extent.
         Style& size(LayoutSize value, TransitionSpec transition = {});
         Style& width(LayoutAxis value, TransitionSpec transition = {});
         Style& height(LayoutAxis value, TransitionSpec transition = {});
 
-        Style& rotation(float value, TransitionSpec transition = {});
-        Style& scale(ImVec2 value, TransitionSpec transition = {});
-        Style& scale(float value, TransitionSpec transition = {});
+        Style& rotation(float value);
+        Style& scale(ImVec2 value);
+        Style& scale(float value);
         Style& alpha(float value);
         Style& cursor(ImGuiMouseCursor value);
 
-        Style& control(const Theme& theme, TransitionSpec transition = {0.15F});
-        Style& control(const Theme& theme, ImVec2 padding, TransitionSpec transition = {0.15F});
-        Style& color(Color value, TransitionSpec transition = {});
-        Style& background_color(Color value, TransitionSpec transition = {});
-        Style& border_color(Color value, TransitionSpec transition = {});
+        Style& control(const Theme& theme);
+        Style& control(const Theme& theme, ImVec2 padding);
+        Style& color(Color value);
+        Style& background_color(Color value);
+        Style& border_color(Color value);
         Style& border_radius(float value);
-        Style& border_thickness(float value, TransitionSpec transition = {});
-        Style& border(BorderEdge all, TransitionSpec transition = {});
-        Style& border(BorderEdges edges, TransitionSpec transition = {});
-        Style& border_left(float size, BorderType type = BorderType::Solid, TransitionSpec transition = {});
-        Style& border_top(float size, BorderType type = BorderType::Solid, TransitionSpec transition = {});
-        Style& border_right(float size, BorderType type = BorderType::Solid, TransitionSpec transition = {});
-        Style& border_bottom(float size, BorderType type = BorderType::Solid, TransitionSpec transition = {});
+        Style& border_thickness(float value);
+        Style& border(BorderEdge all);
+        Style& border(BorderEdges edges);
+        Style& border_left(float size, BorderType type = BorderType::Solid);
+        Style& border_top(float size, BorderType type = BorderType::Solid);
+        Style& border_right(float size, BorderType type = BorderType::Solid);
+        Style& border_bottom(float size, BorderType type = BorderType::Solid);
         Style& border_style(BorderType value);
-        Style& box_shadow(BoxShadow value, TransitionSpec transition = {});
+        Style& box_shadow(BoxShadow value);
         Style& blur(int value);
 
         Style& scrollbar(const Theme::Scrollbar& value);
@@ -120,23 +106,18 @@ namespace ui {
         Style& scrollbar_rounding(float value);
         Style& scrollbar_minimum_grab_size(float value);
         Style& scrollbar_grab_rounding(float value);
-        Style& scrollbar_background_color(Color value, TransitionSpec transition = {});
-        Style& scrollbar_grab_color(Color value, TransitionSpec transition = {});
-        Style& scrollbar_grab_hovered_color(Color value, TransitionSpec transition = {});
-        Style& scrollbar_grab_active_color(Color value, TransitionSpec transition = {});
-
-        static bool lerp(Style& style, const Style& target, float dt);
+        Style& scrollbar_background_color(Color value);
+        Style& scrollbar_grab_color(Color value);
+        Style& scrollbar_grab_hovered_color(Color value);
+        Style& scrollbar_grab_active_color(Color value);
 
     private:
         friend class VisualState;
         friend class PaintSlot;
 
+        Style& set_inset(Value<BoxInsets> ComputedStyle::* member, float BoxInsets::* field, float value);
         Style&
-        set_inset(Value<BoxInsets> ComputedStyle::* member, float BoxInsets::* field, float value, TransitionSpec transition);
-        Style& set_border_edge(
-            FloatValue ComputedStyle::* size, BorderType BorderTypes::* type, float value, BorderType border_type,
-            TransitionSpec transition
-        );
+        set_border_edge(FloatValue ComputedStyle::* size, BorderType BorderTypes::* type, float value, BorderType border_type);
 
         template <typename Field>
         Style& set_property(Field ComputedStyle::* member, Field value, bool affects_measure = true) {
@@ -149,14 +130,11 @@ namespace ui {
         }
 
         template <typename ValueType, typename Field>
-        Style& set_animated_transition(
-            ValueType ComputedStyle::* member, Field value, TransitionSpec transition, bool affects_measure = true
-        ) {
+        Style& set_value(ValueType ComputedStyle::* member, Field value, bool affects_measure = true) {
             ValueType& current = this->*member;
             const bool changed = !transition_values_equal(current.value, value);
             if (changed) current.set(std::move(value));
 
-            current.set_transition(transition);
             if (changed && affects_measure) notify_change();
 
             return *this;

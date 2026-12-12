@@ -97,7 +97,7 @@ TEST_CASE("controls inherit managed font weights and invalidate text measurement
 
     auto& group = surface.root().add<Container>("font-group");
     group.set_size({grow(), fit()});
-    group.configure_all_styles([](Style& style) { style.font_weight(FontWeight::Bold).font_slant(FontSlant::Normal); });
+    group.style().font_weight(FontWeight::Bold).font_slant(FontSlant::Normal);
     auto& text = group.add<TextWidget>("MMMMMMMM");
     text.style().font_size(32.0f);
     const std::array<StyledNode*, 9> controls{
@@ -129,11 +129,10 @@ TEST_CASE("controls inherit managed font weights and invalidate text measurement
     surface.frame();
     CHECK(text.font() == bold);
 
-    text.style(StyleType::HOVER).font_weight(FontWeight::Light);
-    text.set_visual_style(StyleType::HOVER);
+    text.style().font_weight(FontWeight::Light);
     text.update(1.0f);
     CHECK(text.font() == family->get(FontWeight::Light));
-    text.set_visual_style(StyleType::DEFAULT);
+    text.style().font_weight(std::nullopt);
     text.update(1.0f);
     CHECK(text.font() == bold);
 
@@ -192,7 +191,7 @@ TEST_CASE("replacing a font releases old variants and refreshes inherited measur
     ImGui::GetIO().DisplaySize = {1200.0f, 1200.0f};
     ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     auto& text = surface.root().add<TextWidget>("MMMMMMMM");
-    text.configure_all_styles([](Style& style) { style.font_size(32.0f); });
+    text.style().font_size(32.0f);
     ui_test::draw_surface(surface, 0.2f);
     family->get(FontWeight::Bold);
     auto* alias = registry.add("alias", request);

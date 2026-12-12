@@ -23,7 +23,7 @@ Container::Container(std::string id, std::string_view type_name)
 Container::Container(std::string id, StackDirection direction, std::string_view type_name)
     : StyledNode(std::move(id), type_name), m_direction(direction) {
     set_input_mode(InputMode::Target);
-    configure_all_styles([](Style& style) { style.padding({}).box_sizing(BoxSizing::BorderBox); });
+    style().padding({}).box_sizing(BoxSizing::BorderBox);
 }
 
 Container& Container::set_scrollable(bool vertical, bool horizontal) {
@@ -93,7 +93,7 @@ Container& Container::set_spacing(float spacing) {
 }
 
 void Container::apply_theme_defaults(const Theme& theme) {
-    configure_all_styles([&theme](Style& style) { style.scrollbar(theme.scrollbar); });
+    style().scrollbar(theme.scrollbar);
 }
 
 void Container::on_measure() {

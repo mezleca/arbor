@@ -14,12 +14,11 @@ public:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         ButtonWidget::apply_theme_defaults(theme);
-        configure_all_styles([&theme](Style& style) {
-            style.background_color(theme.background_tertiary_color)
-                .border(BorderEdge{theme.controls.border_thickness, BorderType::Dashed})
-                .border_color(theme.controls.border_color);
-        });
-        style(StyleType::HOVER).background_color(theme.background_secondary_color);
+        style()
+            .background_color(theme.background_tertiary_color)
+            .border(BorderEdge{theme.controls.border_thickness, BorderType::Dashed})
+            .border_color(theme.controls.border_color);
+        set_highlight_color(theme.background_secondary_color);
     }
 };
 
@@ -35,9 +34,7 @@ FileDialogWidget::FileDialogWidget(std::string label, LabelPlacement placement, 
 
 void FileDialogWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
-    configure_all_styles([&theme](Style& style) {
-        style.font_size(theme.controls.font_size).padding({}).border(BorderEdge{0.0f, BorderType::None});
-    });
+    style().font_size(theme.controls.font_size).padding({}).border(BorderEdge{0.0f, BorderType::None});
     m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
     update_label_layout();
 }
