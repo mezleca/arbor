@@ -24,6 +24,8 @@ static AnimationValue read_style_property(const ComputedStyle& style, StyleAnima
             return style.border_color().value;
         case StyleAnimationProperty::BackgroundColor:
             return style.background_color().value;
+        case StyleAnimationProperty::DropShadow:
+            return style.drop_shadow();
         case StyleAnimationProperty::Count:
             return 0.0F;
     }
@@ -59,6 +61,9 @@ static void apply_style_property(Style& style, StyleAnimationProperty property, 
             return;
         case StyleAnimationProperty::BackgroundColor:
             style.background_color(std::get<Color>(value));
+            return;
+        case StyleAnimationProperty::DropShadow:
+            style.drop_shadow(std::get<DropShadow>(value));
             return;
         case StyleAnimationProperty::Count:
             return;

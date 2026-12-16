@@ -419,6 +419,9 @@ private:
             // padding-x and background color therefore change together, followed by rotation in the final phase.
             animate()
                 .to(StyleAnimationProperty::PaddingY, 10.0F, {0.2F, easing::out_quad})
+                .to(StyleAnimationProperty::DropShadow,
+                    DropShadow{.offset = {3.0f, 4.0f}, .blur = 2.0f, .color = rgba(0.0f, 0.0f, 0.0f, 0.85f)},
+                    {0.2f, easing::out_quad})
                 .then(0.1F)
                 .to(StyleAnimationProperty::PaddingX, 20.0F, {0.24F, easing::out_cubic})
                 .to(StyleAnimationProperty::BackgroundColor, surface().theme().accent_color, {0.24F, easing::out_cubic})
@@ -997,6 +1000,14 @@ void DemoScreen::setup_text(Container& widgets) {
     auto& text = widgets.add<TreeContainer>("Text overflow & animation");
     text.set_spacing(8.0F);
     text.add<DemoAnimatedText>("hover for cool animation");
+    text.add<TextWidget>("wow neon futuristic text waow")
+        .style()
+        .font_weight(FontWeight::Bold)
+        .color(rgb(0.72f, 1.0f, 1.0f))
+        .background_color(rgb(0.02f, 0.05f, 0.09f))
+        .border_radius(6.0f)
+        .padding({14.0f, 10.0f})
+        .drop_shadow({.blur = 4.0f, .color = rgb(0.0f, 0.85f, 1.0f)});
     text.add<TextWidget>("Light font weight").style().font_weight(FontWeight::Light);
     text.add<TextWidget>("Bold font weight").style().font_weight(FontWeight::Bold);
 

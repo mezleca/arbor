@@ -22,6 +22,7 @@ namespace ui {
         Color,
         BorderColor,
         BackgroundColor,
+        DropShadow,
         Count,
     };
 

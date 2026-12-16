@@ -1,6 +1,7 @@
 #include <arbor/imgui/painter.hpp>
 #include <arbor/imgui/paint-state.hpp>
 #include <arbor/imgui/effects/blur/blur.hpp>
+#include <arbor/imgui/effects/effects.hpp>
 #include <arbor/imgui/effects/gradient/gradient.hpp>
 #include <arbor/imgui/effects/shadow/shadow.hpp>
 
@@ -94,4 +95,26 @@ void Painter::shadow(Rect rect, const ComputedStyle& style) const {
 void Painter::frame(Rect rect, const ComputedStyle& style, const std::optional<Color>& background) const {
     frame_effects(rect, style);
     frame_surface(rect, style, background);
+}
+
+DropShadowRegion* Painter::begin_drop_shadow(const DropShadow& shadow, const ImVec4* output_clip) const {
+    const ImVec4 color = shadow.color.rgba();
+    if (m_effects == nullptr || m_alpha <= 0.0f || color.w <= 0.0f || !std::isfinite(shadow.offset.x) ||
+        !std::isfinite(shadow.offset.y)) {
+        return nullptr;
+    }
+
+    const bool override_clip = output_clip != nullptr || m_state != nullptr;
+    if (override_clip) {
+        const ImVec2 minimum = m_draw_list.GetClipRectMin();
+        const ImVec2 maximum = m_draw_list.GetClipRectMax();
+        const ImVec4 clip =
+            output_clip != nullptr ? *output_clip : m_state->effect_clip({minimum.x, minimum.y, maximum.x, maximum.y});
+        m_draw_list.PushClipRect({clip.x, clip.y}, {clip.z, clip.w}, false);
+    }
+
+    const DropShadowRegion command{{shadow.offset.x * m_scale, shadow.offset.y * m_scale}, shadow.blur * m_scale, color};
+    auto* region = m_effects->effect(EffectSlot::DropShadow).submit_editable(m_draw_list, command);
+    if (override_clip) m_draw_list.PopClipRect();
+    return region;
 }

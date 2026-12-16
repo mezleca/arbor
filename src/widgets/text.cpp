@@ -98,11 +98,13 @@ bool TextWidget::paint() {
     const ImVec4 clip_rect = {content.min.x, content.min.y, content.max.x, content.max.y};
     const bool clipped = current_style.overflow() != Overflow::Visible;
 
-    if (m_overflow == TextOverflow::Ellipsis) {
-        paint.text_ellipsis(position, current_style.color().value, m_text, clip_rect);
-    } else {
-        paint.text(position, current_style.color().value, m_text, clipped ? &clip_rect : nullptr);
-    }
+    paint.with_drop_shadow(current_style.drop_shadow(), [&] {
+        if (m_overflow == TextOverflow::Ellipsis) {
+            paint.text_ellipsis(position, current_style.color().value, m_text, clip_rect);
+        } else {
+            paint.text(position, current_style.color().value, m_text, clipped ? &clip_rect : nullptr);
+        }
+    });
 
     return true;
 }

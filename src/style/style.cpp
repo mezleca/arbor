@@ -244,6 +244,13 @@ Style& Style::blur(int value) {
     return set_property(&Style::m_blur, std::clamp(value, 0, MAX_BLUR_STRENGTH), false);
 }
 
+Style& Style::drop_shadow(DropShadow value) {
+    const ImVec4 color = value.color.rgba();
+    value.blur = std::max(0.0f, value.blur);
+    value.color = ImVec4{color.x, color.y, color.z, std::clamp(color.w, 0.0f, 1.0f)};
+    return set_property(&Style::m_drop_shadow, std::move(value), false);
+}
+
 Style& Style::scrollbar(const Theme::Scrollbar& value) {
     return scrollbar_size(value.size)
         .scrollbar_rounding(value.rounding)

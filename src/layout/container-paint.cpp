@@ -122,13 +122,17 @@ bool Container::paint() {
     }
 
     ImGui::PopStyleVar();
+
     // own content follows the node's overflow even when bordered descendants stay clipped to the frame.
-    if (current_style.overflow() == Overflow::Visible && !scrollable) {
+    const bool use_parent_clip = current_style.overflow() == Overflow::Visible && !scrollable;
+    if (use_parent_clip) {
         ImGui::PushClipRect({parent_clip.x, parent_clip.y}, {parent_clip.z, parent_clip.w}, false);
-        paint_content(paint_context);
+    }
+
+    paint.with_drop_shadow(current_style.drop_shadow(), [&] { paint_content(paint_context); }, &parent_effect_clip);
+
+    if (use_parent_clip) {
         ImGui::PopClipRect();
-    } else {
-        paint_content(paint_context);
     }
     return true;
 }

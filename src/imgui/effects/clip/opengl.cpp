@@ -61,6 +61,11 @@ void main() {
 }
 )";
 
+const RoundedClip* ui::active_opengl_clip() {
+    const auto state = states.find(ImGui::GetCurrentContext());
+    return state == states.end() ? nullptr : state->second.clip;
+}
+
 bool ui::apply_opengl_clip(GLuint program) {
     auto& state = states[ImGui::GetCurrentContext()];
     auto [entry, inserted] = state.uniforms.try_emplace(program);

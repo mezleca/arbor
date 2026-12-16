@@ -2,7 +2,6 @@
 #include <arbor/imgui/paint-state.hpp>
 
 #include <imgui.h>
-
 #include <algorithm>
 #include <cstring>
 
@@ -112,14 +111,14 @@ void EffectRegistry::shutdown() {
     m_command_pool.release();
 }
 
-bool EffectRegistry::submit(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const {
+void* EffectRegistry::submit(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const {
     if (!m_initialized || command == nullptr) {
-        return false;
+        return nullptr;
     }
 
     const Entry* entry = find(id);
     if (entry == nullptr || size != entry->command_size) {
-        return false;
+        return nullptr;
     }
 
     void* copied_command = m_command_memory.allocate(size, entry->command_alignment);
@@ -131,5 +130,5 @@ bool EffectRegistry::submit(ImDrawList& draw_list, uint32_t id, const void* comm
         // effect shaders replace imgui's program. restore the active rounded clip after the native reset.
         effect(EffectSlot::Clip).submit(draw_list, ClipCommand{.restore = true});
     }
-    return true;
+    return copied_command;
 }

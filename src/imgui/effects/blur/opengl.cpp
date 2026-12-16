@@ -4,21 +4,42 @@
 #include <arbor/imgui/effects/blur/blur.hpp>
 #include <arbor/imgui/effects/effects.hpp>
 #include <arbor/imgui/effects/opengl.hpp>
+#include <arbor/imgui/effects/shadow/drop-shadow.hpp>
+#include <arbor/imgui/paint-state.hpp>
+
+#include "../texture-cache.hpp"
 
 #include <glad/gl.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 using namespace ui;
 
+enum class BlurPassMode : GLint {
+    Filter,
+    Backdrop,
+    DropShadow,
+    ShadowFilter,
+};
+
+struct ShadowRaster {
+    FramebufferTransform transform;
+    ImVec4 bounds;
+    int width;
+    int height;
+    float sigma;
+    int radius;
+};
+
 struct BlurTextures {
     GLuint source = 0;
     GLuint ping = 0;
-    GLuint result = 0;
     GLuint framebuffer = 0;
     GLuint vertex_array = 0;
     GLuint program = 0;
@@ -32,10 +53,13 @@ struct BlurTextures {
     GLint region = -1;
     GLint rounding = -1;
     GLint radius = -1;
-    GLint filtered = -1;
-    GLint clipped = -1;
+    GLint mode = -1;
     GLint opacity = -1;
     GLint amount = -1;
+    GLint shadow_color = -1;
+    GLint shadow_offset = -1;
+    GLint gaussian_falloff = -1;
+    EffectTextureCache<8> shadow_masks;
 };
 
 static std::unordered_map<ImGuiContext*, BlurTextures> texture_sets;
@@ -67,10 +91,12 @@ uniform vec4 bounds;
 uniform vec4 region;
 uniform float rounding;
 uniform int radius;
-uniform bool filtered;
-uniform bool clipped;
+uniform int mode;
 uniform float opacity;
 uniform float amount;
+uniform vec4 shadow_color;
+uniform vec2 shadow_offset;
+uniform float gaussian_falloff;
 out vec4 color;
 
 float rounded_box(vec2 point, vec2 size, float radius) {
@@ -95,15 +121,46 @@ if ((radius & 1) != 0) {
 return sum / float(radius * 2 + 1);
 }
 
+float shadow_alpha(vec2 point, vec2 axis) {
+    vec2 lower = (bounds.xy + 0.5) * texel;
+    vec2 upper = (bounds.zw - 0.5) * texel;
+    vec2 uv = point * texel;
+    vec2 step = axis * texel;
+    float alpha = texture(image, clamp(uv, lower, upper)).a;
+    float total = 1.0;
+    // combine adjacent gaussian taps using bilinear sampling
+    // compare the fixed weights and offsets in https://github.com/Experience-Monks/glsl-fast-gaussian-blur/blob/master/9.glsl
+    for (int i = 1; i <= radius; i += 2) {
+        float first_weight = exp2(-float(i * i) * gaussian_falloff);
+        float next_weight = i < radius ? exp2(-float((i + 1) * (i + 1)) * gaussian_falloff) : 0.0;
+        float pair_weight = first_weight + next_weight;
+        vec2 delta = step * (float(i) + next_weight / pair_weight);
+        alpha += pair_weight * (texture(image, clamp(uv - delta, lower, upper)).a +
+                                texture(image, clamp(uv + delta, lower, upper)).a);
+        total += 2.0 * pair_weight;
+    }
+    return alpha / total;
+}
+
 void main() {
-vec2 uv = gl_FragCoord.xy * texel;
-vec4 blurred = filtered ? box_blur(uv, texel * direction) : texture(image, uv);
-if (!clipped) {
-    color = blurred;
+if (mode == 3) {
+    color = vec4(0.0, 0.0, 0.0, shadow_alpha(gl_FragCoord.xy, direction));
+    return;
+}
+if (mode == 2) {
+    vec2 point = gl_FragCoord.xy - shadow_offset;
+    if (any(lessThan(point, bounds.xy)) || any(greaterThanEqual(point, bounds.zw))) discard;
+    color = vec4(shadow_color.rgb, shadow_color.a * shadow_alpha(point, vec2(0.0, 1.0)) * clip_coverage());
     return;
 }
 
-blurred = mix(texture(original, uv), blurred, amount);
+vec2 uv = gl_FragCoord.xy * texel;
+if (mode == 0) {
+    color = box_blur(uv, texel * direction);
+    return;
+}
+
+vec4 blurred = mix(texture(original, uv), texture(image, uv), amount);
 
 vec2 point = gl_FragCoord.xy - region.xy;
 if (rounded_box(point, region.zw, rounding) > 0.0) discard;
@@ -125,20 +182,17 @@ static bool create_program() {
     textures->region = glGetUniformLocation(textures->program, "region");
     textures->rounding = glGetUniformLocation(textures->program, "rounding");
     textures->radius = glGetUniformLocation(textures->program, "radius");
-    textures->filtered = glGetUniformLocation(textures->program, "filtered");
-    textures->clipped = glGetUniformLocation(textures->program, "clipped");
+    textures->mode = glGetUniformLocation(textures->program, "mode");
     textures->opacity = glGetUniformLocation(textures->program, "opacity");
     textures->amount = glGetUniformLocation(textures->program, "amount");
+    textures->shadow_color = glGetUniformLocation(textures->program, "shadow_color");
+    textures->shadow_offset = glGetUniformLocation(textures->program, "shadow_offset");
+    textures->gaussian_falloff = glGetUniformLocation(textures->program, "gaussian_falloff");
     return true;
 }
 
 static void create_texture(GLuint& texture, int width, int height) {
-    if (texture == 0) glGenTextures(1, &texture);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    bind_effect_texture(texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 }
 
@@ -151,35 +205,35 @@ static bool ensure_textures(int width, int height) {
         return true;
     }
 
-    textures->width = width;
-    textures->height = height;
-
     create_texture(textures->source, width, height);
     create_texture(textures->ping, width, height);
 
     if (textures->framebuffer == 0) glGenFramebuffers(1, &textures->framebuffer);
     if (textures->vertex_array == 0) glGenVertexArrays(1, &textures->vertex_array);
 
-    return true;
+    GLint framebuffer = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, textures->framebuffer);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures->source, 0);
+    const bool complete = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(framebuffer));
+    textures->width = complete ? width : 0;
+    textures->height = complete ? height : 0;
+    return complete;
 }
 
-static void
-blur_pass(GLuint input, GLuint output, int width, int height, int radius, float direction_x, float direction_y, ImVec4 bounds) {
-    glBindFramebuffer(GL_FRAMEBUFFER, textures->framebuffer);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, output, 0);
-    glViewport(0, 0, width, height);
-    glDisable(GL_BLEND);
+static void bind_filter(int width, int height, ImVec4 bounds) {
     glUseProgram(textures->program);
+    glBindVertexArray(textures->vertex_array);
+    glActiveTexture(GL_TEXTURE0);
     glUniform1i(textures->image, 0);
     glUniform2f(textures->texel, 1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height));
-    glUniform2f(textures->direction, direction_x, direction_y);
     glUniform4f(textures->bounds, bounds.x, bounds.y, bounds.z, bounds.w);
-    glUniform1i(textures->radius, radius);
-    glUniform1i(textures->filtered, GL_TRUE);
-    glUniform1i(textures->clipped, GL_FALSE);
-    glActiveTexture(GL_TEXTURE0);
+}
+
+static void filter_texture(GLuint input, GLuint output) {
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, output, 0);
     glBindTexture(GL_TEXTURE_2D, input);
-    glBindVertexArray(textures->vertex_array);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
@@ -201,7 +255,7 @@ static std::array<int, 3> box_widths(int sigma) {
     };
 }
 
-static void blur(int width, int height, int sigma, ImVec4 bounds) {
+static GLuint blur_backdrop(int width, int height, int sigma, ImVec4 bounds) {
     const std::array<int, 3> widths = box_widths(sigma);
     const int left = std::clamp(static_cast<int>(std::floor(bounds.x)) - 1, 0, width);
     const int right = std::clamp(static_cast<int>(std::ceil(bounds.z)) + 1, 0, width);
@@ -209,20 +263,42 @@ static void blur(int width, int height, int sigma, ImVec4 bounds) {
     const int top = std::clamp(static_cast<int>(std::ceil(bounds.w)) + 1, 0, height);
     glEnable(GL_SCISSOR_TEST);
     glScissor(left, bottom, right - left, top - bottom);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, textures->framebuffer);
+    glDisable(GL_BLEND);
+    bind_filter(width, height, bounds);
+    glUniform1i(textures->mode, static_cast<GLint>(BlurPassMode::Filter));
     GLuint input = textures->source;
     GLuint output = textures->ping;
 
-    for (const int window : widths) {
-        blur_pass(input, output, width, height, window / 2, 1.0F, 0.0F, bounds);
-        std::swap(input, output);
+    for (const ImVec2 axis : {ImVec2{1.0f, 0.0f}, ImVec2{0.0f, 1.0f}}) {
+        glUniform2f(textures->direction, axis.x, axis.y);
+        for (const int window : widths) {
+            glUniform1i(textures->radius, window / 2);
+            filter_texture(input, output);
+            std::swap(input, output);
+        }
     }
 
-    for (const int window : widths) {
-        blur_pass(input, output, width, height, window / 2, 0.0F, 1.0F, bounds);
-        std::swap(input, output);
-    }
+    return input;
+}
 
-    textures->result = input;
+static ImVec4 framebuffer_clip(ImVec4 clip, const FramebufferTransform& transform, int height) {
+    const ImVec2 minimum = transform.apply({clip.x, clip.y});
+    const ImVec2 maximum = transform.apply({clip.z, clip.w});
+    return {minimum.x, height - maximum.y, maximum.x, height - minimum.y};
+}
+
+static ImVec4 intersect_bounds(ImVec4 a, ImVec4 b) {
+    return {std::max(a.x, b.x), std::max(a.y, b.y), std::min(a.z, b.z), std::min(a.w, b.w)};
+}
+
+static bool set_scissor(ImVec4 bounds) {
+    if (!(bounds.z > bounds.x && bounds.w > bounds.y)) return false;
+
+    const int left = static_cast<int>(std::floor(bounds.x));
+    const int bottom = static_cast<int>(std::floor(bounds.y));
+    glScissor(left, bottom, static_cast<int>(std::ceil(bounds.z)) - left, static_cast<int>(std::ceil(bounds.w)) - bottom);
+    return true;
 }
 
 static void render_blur(void*, const ImDrawList*, const ImDrawCmd* command, const void* payload) {
@@ -246,46 +322,17 @@ static void render_blur(void*, const ImDrawList*, const ImDrawCmd* command, cons
     }
 
     const FramebufferTransform transform = framebuffer_transform();
-    const ImVec2 minimum = transform.apply(region->output.min);
-    const ImVec2 maximum = transform.apply(region->output.max);
+    const Rect& output = region->output;
+    const ImVec4 sample_bounds = framebuffer_clip({output.min.x, output.min.y, output.max.x, output.max.y}, transform, height);
+    const ImVec4 viewport_bounds{0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)};
+    const ImVec4 clip = intersect_bounds(viewport_bounds, framebuffer_clip(command->ClipRect, transform, height));
+    const ImVec4 output_bounds = intersect_bounds(sample_bounds, clip);
+    if (output_bounds.z <= output_bounds.x || output_bounds.w <= output_bounds.y) return;
 
-    const float region_left = minimum.x;
-    const float region_bottom = static_cast<float>(height) - maximum.y;
-    const float region_width = maximum.x - minimum.x;
-    const float region_height = maximum.y - minimum.y;
-    const int left = std::clamp(static_cast<int>(std::floor(region_left)), 0, width);
-    const int right = std::clamp(static_cast<int>(std::ceil(region_left + region_width)), 0, width);
-    const int bottom = std::clamp(static_cast<int>(std::floor(region_bottom)), 0, height);
-    const int top = std::clamp(static_cast<int>(std::ceil(region_bottom + region_height)), 0, height);
-    if (right <= left || top <= bottom) {
-        return;
-    }
-
-    const ImVec2 clip_min = transform.apply({command->ClipRect.x, command->ClipRect.y});
-    const ImVec2 clip_max = transform.apply({command->ClipRect.z, command->ClipRect.w});
-    const int clip_left = std::clamp(static_cast<int>(std::floor(clip_min.x)), 0, width);
-    const int clip_right = std::clamp(static_cast<int>(std::ceil(clip_max.x)), 0, width);
-    const int clip_bottom = std::clamp(static_cast<int>(std::floor(static_cast<float>(height) - clip_max.y)), 0, height);
-    const int clip_top = std::clamp(static_cast<int>(std::ceil(static_cast<float>(height) - clip_min.y)), 0, height);
-    const int clipped_left = std::max(left, clip_left);
-    const int clipped_right = std::min(right, clip_right);
-    const int clipped_bottom = std::max(bottom, clip_bottom);
-    const int clipped_top = std::min(top, clip_top);
-    if (clipped_right <= clipped_left || clipped_top <= clipped_bottom) {
-        return;
-    }
-
-    const ImVec4 sample_bounds = {
-        minimum.x, static_cast<float>(height) - maximum.y, maximum.x, static_cast<float>(height) - minimum.y
-    };
     const int sample_left = std::clamp(static_cast<int>(std::floor(sample_bounds.x)) - 1, 0, width);
     const int sample_right = std::clamp(static_cast<int>(std::ceil(sample_bounds.z)) + 1, 0, width);
     const int sample_bottom = std::clamp(static_cast<int>(std::floor(sample_bounds.y)) - 1, 0, height);
     const int sample_top = std::clamp(static_cast<int>(std::ceil(sample_bounds.w)) + 1, 0, height);
-    if (sample_right <= sample_left || sample_top <= sample_bottom) {
-        return;
-    }
-
     // each backdrop reads the current framebuffer before its own node is drawn.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(framebuffer));
     glBindTexture(GL_TEXTURE_2D, textures->source);
@@ -293,30 +340,24 @@ static void render_blur(void*, const ImDrawList*, const ImDrawCmd* command, cons
         GL_TEXTURE_2D, 0, sample_left, sample_bottom, sample_left, sample_bottom, sample_right - sample_left,
         sample_top - sample_bottom
     );
-    blur(width, height, region->strength, sample_bounds);
+    const GLuint blurred = blur_backdrop(width, height, region->strength, sample_bounds);
 
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(framebuffer));
-    glViewport(0, 0, width, height);
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(clipped_left, clipped_bottom, clipped_right - clipped_left, clipped_top - clipped_bottom);
-    glUseProgram(textures->program);
-    glUniform1i(textures->image, 0);
+    set_scissor(output_bounds);
     glUniform1i(textures->original, 1);
-    glUniform2f(textures->texel, 1.0F / static_cast<float>(width), 1.0F / static_cast<float>(height));
-    glUniform4f(textures->region, region_left, region_bottom, region_width, region_height);
+    const float region_width = sample_bounds.z - sample_bounds.x;
+    const float region_height = sample_bounds.w - sample_bounds.y;
+    glUniform4f(textures->region, sample_bounds.x, sample_bounds.y, region_width, region_height);
     glUniform1f(
         textures->rounding,
         std::min(region->rounding * std::min(transform.scale.x, transform.scale.y), std::min(region_width, region_height) * 0.5F)
     );
     glUniform1f(textures->opacity, region->opacity);
     glUniform1f(textures->amount, static_cast<float>(region->strength) / (static_cast<float>(region->strength) + 4.0F));
-    glUniform1i(textures->clipped, GL_TRUE);
-    glUniform1i(textures->filtered, GL_FALSE);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, textures->result);
+    glUniform1i(textures->mode, static_cast<GLint>(BlurPassMode::Backdrop));
+    glBindTexture(GL_TEXTURE_2D, blurred);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, textures->source);
-    glBindVertexArray(textures->vertex_array);
 
     const bool rounded_clip = apply_opengl_clip(textures->program);
     if (region->opacity < 1.0f || rounded_clip) {
@@ -329,6 +370,201 @@ static void render_blur(void*, const ImDrawList*, const ImDrawCmd* command, cons
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glDisable(GL_SCISSOR_TEST);
     glActiveTexture(GL_TEXTURE0);
+}
+
+static void replay_shadow_source(
+    const ImDrawList& list, const ImDrawCmd& command, unsigned int index_count, ImVec4 bounds,
+    const FramebufferTransform& transform, int height
+) {
+    const unsigned int end = command.IdxOffset + index_count;
+    for (const ImDrawCmd* draw = &command + 1; draw != list.CmdBuffer.end() && draw->IdxOffset < end; ++draw) {
+        if (draw->UserCallback != nullptr || draw->ElemCount == 0 ||
+            !set_scissor(intersect_bounds(bounds, framebuffer_clip(draw->ClipRect, transform, height)))) {
+            continue;
+        }
+
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(draw->GetTexID()));
+        glDrawElementsBaseVertex(
+            GL_TRIANGLES, static_cast<GLsizei>(std::min(draw->ElemCount, end - draw->IdxOffset)),
+            sizeof(ImDrawIdx) == 2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+            reinterpret_cast<const void*>(static_cast<uintptr_t>(draw->IdxOffset) * sizeof(ImDrawIdx)),
+            static_cast<GLint>(draw->VtxOffset)
+        );
+    }
+}
+
+static std::optional<std::size_t>
+shadow_cache_key(const ImDrawList& list, const ImDrawCmd& command, const DropShadowRegion& shadow, const ShadowRaster& raster) {
+    // cap each retained mask at 512 KiB (RGBA8)
+    const ImVec4 bounds = raster.bounds;
+    if (bounds.z - bounds.x > 512 || bounds.w - bounds.y > 256) return std::nullopt;
+
+    const ImTextureData* atlas = ImGui::GetIO().Fonts->TexData;
+    if (atlas == nullptr) return std::nullopt;
+
+    std::size_t key = 0;
+    const auto hash_bytes = [&key](const void* bytes, std::size_t length) {
+        const auto hash = std::hash<std::string_view>{}({static_cast<const char*>(bytes), length});
+        key ^= hash + 0x9e3779b97f4a7c15ULL + (key << 6) + (key >> 2);
+    };
+    const auto hash_value = [&hash_bytes](const auto& value) { hash_bytes(&value, sizeof(value)); };
+
+    const unsigned int end = command.IdxOffset + shadow.index_count;
+    for (const ImDrawCmd* draw = &command + 1; draw != list.CmdBuffer.end() && draw->IdxOffset < end; ++draw) {
+        if (draw->UserCallback != nullptr || draw->ElemCount == 0) continue;
+        // cache atlas glyphs only: other textures can change without changing their handles
+        if (draw->TexRef._TexData != atlas) return std::nullopt;
+
+        hash_value(draw->ClipRect);
+        hash_value(static_cast<int>(draw->VtxOffset) - shadow.first_vertex);
+        hash_value(std::min(draw->ElemCount, end - draw->IdxOffset));
+    }
+
+    GLint sampler = 0;
+    glGetIntegeri_v(GL_SAMPLER_BINDING, 0, &sampler);
+    hash_value(sampler);
+    hash_value(atlas->UniqueID);
+    hash_value(atlas->TexID);
+    hash_value(raster.transform.display_position);
+    hash_value(raster.transform.scale);
+    hash_value(bounds);
+    hash_value(raster.sigma);
+    hash_value(raster.height);
+    for (const RoundedClip* clip = active_opengl_clip(); clip != nullptr; clip = clip->parent) {
+        hash_value(clip->rect.min);
+        hash_value(clip->rect.max);
+        hash_value(clip->rounding);
+    }
+    hash_bytes(list.IdxBuffer.Data + command.IdxOffset, shadow.index_count * sizeof(ImDrawIdx));
+    hash_bytes(list.VtxBuffer.Data + shadow.first_vertex, (shadow.end_vertex - shadow.first_vertex) * sizeof(ImDrawVert));
+
+    // color and offset belong to compositing and do not change the mask
+    return key;
+}
+
+static bool rasterize_shadow_mask(
+    const ImDrawList& list, const ImDrawCmd& command, unsigned int index_count, const ShadowRaster& raster, EffectTexture* cached,
+    std::size_t key
+) {
+    if (!ensure_textures(raster.width, raster.height)) return false;
+
+    GLint framebuffer = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, textures->framebuffer);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures->source, 0);
+    glEnable(GL_SCISSOR_TEST);
+    set_scissor(raster.bounds);
+    constexpr GLfloat transparent[4]{};
+    glClearBufferfv(GL_COLOR, 0, transparent);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+    // replay the source with imgui's active shader and uploaded buffers
+    replay_shadow_source(list, command, index_count, raster.bounds, raster.transform, raster.height);
+
+    glBindSampler(0, 0);
+    bind_filter(raster.width, raster.height, raster.bounds);
+    glUniform1i(textures->radius, raster.radius);
+    if (raster.radius > 0) {
+        set_scissor(raster.bounds);
+        glDisable(GL_BLEND);
+        // log2(e) / 2 converts the gaussian exponent to exp2
+        glUniform1f(textures->gaussian_falloff, 0.7213475f / (raster.sigma * raster.sigma));
+        glUniform1i(textures->mode, static_cast<GLint>(BlurPassMode::ShadowFilter));
+        glUniform2f(textures->direction, 1.0f, 0.0f);
+        filter_texture(textures->source, textures->ping);
+
+        // finish cached masks now so a cache hit needs only compositing
+        if (cached != nullptr) {
+            glUniform2f(textures->direction, 0.0f, 1.0f);
+            filter_texture(textures->ping, textures->source);
+        }
+    }
+
+    if (cached != nullptr) {
+        const ImVec4 bounds = raster.bounds;
+        cached->capture(
+            key, textures->framebuffer, static_cast<int>(bounds.x), static_cast<int>(bounds.y),
+            static_cast<int>(bounds.z - bounds.x), static_cast<int>(bounds.w - bounds.y)
+        );
+    }
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(framebuffer));
+    return true;
+}
+
+static void render_drop_shadow(void*, const ImDrawList* list, const ImDrawCmd* command, const void* payload) {
+    const auto& shadow = *static_cast<const DropShadowRegion*>(payload);
+    if (shadow.index_count == 0 || shadow.first_vertex == shadow.end_vertex) return;
+
+    const ImDrawData* data = ImGui::GetDrawData();
+    if (data == nullptr || !select_textures()) return;
+
+    const FramebufferTransform transform{data->DisplayPos, data->FramebufferScale};
+    const int width = static_cast<int>(data->DisplaySize.x * transform.scale.x);
+    const int height = static_cast<int>(data->DisplaySize.y * transform.scale.y);
+    if (width <= 0 || height <= 0) return;
+
+    const ImVec4 viewport_bounds{0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)};
+    // read final vertices after retained-mode transforms have been applied
+    const ImVec2 first = list->VtxBuffer[shadow.first_vertex].pos;
+    ImVec4 bounds{first.x, first.y, first.x, first.y};
+    for (int index = shadow.first_vertex + 1; index < shadow.end_vertex; ++index) {
+        const ImVec2 point = list->VtxBuffer[index].pos;
+        bounds = {
+            std::min(bounds.x, point.x), std::min(bounds.y, point.y), std::max(bounds.z, point.x), std::max(bounds.w, point.y)
+        };
+    }
+    const ImVec4 source_bounds = intersect_bounds(framebuffer_clip(bounds, transform, height), viewport_bounds);
+    if (source_bounds.z <= source_bounds.x || source_bounds.w <= source_bounds.y) return;
+
+    const float framebuffer_blur = shadow.blur * std::min(transform.scale.x, transform.scale.y);
+    const float sigma = std::clamp(framebuffer_blur, 0.0f, 64.0f);
+    const int radius = sigma >= 0.25f ? static_cast<int>(std::ceil(3.0f * sigma)) : 0;
+    const float padding = static_cast<float>(radius + 1);
+    const ImVec4 mask_bounds = intersect_bounds(
+        {std::floor(source_bounds.x) - padding, std::floor(source_bounds.y) - padding, std::ceil(source_bounds.z) + padding,
+         std::ceil(source_bounds.w) + padding},
+        viewport_bounds
+    );
+    const ImVec2 offset{shadow.offset.x * transform.scale.x, -shadow.offset.y * transform.scale.y};
+    const ImVec4 output_bounds = intersect_bounds(
+        {mask_bounds.x + offset.x, mask_bounds.y + offset.y, mask_bounds.z + offset.x, mask_bounds.w + offset.y},
+        intersect_bounds(framebuffer_clip(command->ClipRect, transform, height), viewport_bounds)
+    );
+    if (output_bounds.z <= output_bounds.x || output_bounds.w <= output_bounds.y) return;
+
+    const ShadowRaster raster{transform, mask_bounds, width, height, sigma, radius};
+    const auto cache_key = shadow_cache_key(*list, *command, shadow, raster);
+    EffectTexture* cached = cache_key ? &textures->shadow_masks.acquire(*cache_key) : nullptr;
+    const bool cache_hit = cached != nullptr && cached->matches(*cache_key);
+
+    glActiveTexture(GL_TEXTURE0);
+    if (!cache_hit && !rasterize_shadow_mask(*list, *command, shadow.index_count, raster, cached, cache_key.value_or(0))) return;
+
+    ImVec2 composite_offset = offset;
+    GLuint mask_texture = radius == 0 ? textures->source : textures->ping;
+    if (cached != nullptr) {
+        // sample the retained mask in its cropped texture coordinates
+        const float mask_width = mask_bounds.z - mask_bounds.x;
+        const float mask_height = mask_bounds.w - mask_bounds.y;
+        glBindSampler(0, 0);
+        bind_filter(static_cast<int>(mask_width), static_cast<int>(mask_height), {0.0f, 0.0f, mask_width, mask_height});
+        glUniform1i(textures->radius, 0);
+        composite_offset = {offset.x + mask_bounds.x, offset.y + mask_bounds.y};
+        mask_texture = cached->texture;
+    }
+
+    // tint and offset SourceAlpha below the original draw
+    // https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow
+    glEnable(GL_SCISSOR_TEST);
+    set_scissor(output_bounds);
+    glEnable(GL_BLEND);
+    glUniform1i(textures->mode, static_cast<GLint>(BlurPassMode::DropShadow));
+    glUniform2f(textures->shadow_offset, composite_offset.x, composite_offset.y);
+    glUniform4f(textures->shadow_color, shadow.color.x, shadow.color.y, shadow.color.z, shadow.color.w);
+    apply_opengl_clip(textures->program);
+    glBindTexture(GL_TEXTURE_2D, mask_texture);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
 static bool initialize_blur_effect(void*) {
@@ -345,6 +581,7 @@ static void shutdown_blur_effect(void*) {
     if (textures->framebuffer != 0) glDeleteFramebuffers(1, &textures->framebuffer);
     if (textures->source != 0) glDeleteTextures(1, &textures->source);
     if (textures->ping != 0) glDeleteTextures(1, &textures->ping);
+    textures->shadow_masks.shutdown();
 
     texture_sets.erase(ImGui::GetCurrentContext());
     textures = nullptr;
@@ -354,4 +591,5 @@ void ui::register_opengl_blur(EffectRegistry& effects) {
     effects.register_effect<BlurRegion>(
         EffectSlot::Blur, {render_blur, initialize_blur_effect, nullptr, shutdown_blur_effect, nullptr}
     );
+    effects.register_effect<DropShadowRegion>(EffectSlot::DropShadow, {render_drop_shadow});
 }

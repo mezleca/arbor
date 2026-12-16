@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../../transition.hpp"
-#include "../color.hpp"
+#include "../values.hpp"
 
 #include <concepts>
 #include <functional>
@@ -11,7 +11,7 @@
 #include <imgui.h>
 
 namespace ui {
-    using AnimationValue = std::variant<float, ImVec2, Color>;
+    using AnimationValue = std::variant<float, ImVec2, Color, DropShadow>;
 
     struct AnimationTarget {
         // reads the value displayed when a track starts.

@@ -31,3 +31,11 @@ BoxShadow ui::interpolate_value(const BoxShadow& start, const BoxShadow& target,
         interpolate_color(start.color, target.color, progress),
     };
 }
+
+DropShadow ui::interpolate_value(const DropShadow& start, const DropShadow& target, float progress) {
+    return {
+        interpolate_value(start.offset, target.offset, progress),
+        std::lerp(start.blur, target.blur, progress),
+        interpolate_color(start.color, target.color, progress),
+    };
+}

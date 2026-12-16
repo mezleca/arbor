@@ -179,6 +179,10 @@ namespace ui {
             return m_box_shadow.value;
         }
 
+        const DropShadow& drop_shadow() const {
+            return m_drop_shadow;
+        }
+
         int blur() const {
             return m_blur;
         }
@@ -254,6 +258,7 @@ namespace ui {
         Overflow m_overflow = Overflow::Visible;
         BorderTypes m_border_types;
         BoxShadowValue m_box_shadow;
+        DropShadow m_drop_shadow;
         ColorValue m_color;
         ColorValue m_border_color;
         ColorValue m_background_color;

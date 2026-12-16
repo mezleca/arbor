@@ -2,6 +2,7 @@
 
 #include "../layout/geometry.hpp"
 #include "../style/computed-style.hpp"
+#include "effects/shadow/drop-shadow.hpp"
 
 #include <optional>
 #include <string_view>
@@ -69,10 +70,26 @@ namespace ui {
         ) const;
         void blur(Rect rect, const ComputedStyle& style) const;
         void shadow(Rect rect, const ComputedStyle& style) const;
+
+        /// shadows indexed geometry in this draw list. keep the draw channel and rounded clip unchanged during paint.
+        template <typename Paint>
+        void with_drop_shadow(const DropShadow& shadow, Paint&& paint, const ImVec4* output_clip = nullptr) const {
+            auto* region = begin_drop_shadow(shadow, output_clip);
+            const int first_index = m_draw_list.IdxBuffer.Size;
+            const int first_vertex = m_draw_list.VtxBuffer.Size;
+            paint();
+            if (region != nullptr) {
+                region->first_vertex = first_vertex;
+                region->end_vertex = m_draw_list.VtxBuffer.Size;
+                region->index_count = static_cast<unsigned int>(m_draw_list.IdxBuffer.Size - first_index);
+            }
+        }
+
         void border(Rect rect, const ComputedStyle& style, const Color& source) const;
 
     private:
         ImColor color(const Color& source) const;
+        DropShadowRegion* begin_drop_shadow(const DropShadow& shadow, const ImVec4* output_clip) const;
         void frame_effects(Rect rect, const ComputedStyle& style) const;
         void draw_full_frame(Rect rect, const ComputedStyle& style, ImColor background, ImColor border) const;
 

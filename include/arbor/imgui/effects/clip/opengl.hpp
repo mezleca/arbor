@@ -4,9 +4,11 @@
 
 namespace ui {
     class EffectRegistry;
+    struct RoundedClip;
 
     void register_opengl_clip(EffectRegistry& effects);
     bool apply_opengl_clip(GLuint program);
+    const RoundedClip* active_opengl_clip();
 
     inline constexpr const char* CLIP_GLSL = R"(
 uniform int clip_count;

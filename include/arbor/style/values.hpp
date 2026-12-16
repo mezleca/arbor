@@ -16,11 +16,18 @@ namespace ui {
         Color color = rgba(0.0F, 0.0F, 0.0F, 0.0F);
     };
 
+    struct DropShadow {
+        ImVec2 offset{};
+        float blur = 0.0f;
+        Color color = rgba(0.0f, 0.0f, 0.0f, 0.0f);
+    };
+
     float interpolate_value(float start, float target, float progress);
     ImVec2 interpolate_value(ImVec2 start, ImVec2 target, float progress);
     BoxInsets interpolate_value(BoxInsets start, BoxInsets target, float progress);
     Color interpolate_value(const Color& start, const Color& target, float progress);
     BoxShadow interpolate_value(const BoxShadow& start, const BoxShadow& target, float progress);
+    DropShadow interpolate_value(const DropShadow& start, const DropShadow& target, float progress);
 
     template <typename T>
     bool transition_values_equal(const T& left, const T& right) {
@@ -29,6 +36,11 @@ namespace ui {
 
     inline bool transition_values_equal(const ImVec2& left, const ImVec2& right) {
         return left.x == right.x && left.y == right.y;
+    }
+
+    inline bool transition_values_equal(const DropShadow& left, const DropShadow& right) {
+        return transition_values_equal(left.offset, right.offset) && left.blur == right.blur &&
+               transition_values_equal(left.color, right.color);
     }
 
     inline bool transition_values_equal(const BoxShadow& left, const BoxShadow& right) {

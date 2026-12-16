@@ -23,6 +23,8 @@ namespace ui {
         BoxShadow,
         Gradient,
         Clip,
+        DropShadow,
+        Count,
     };
 
     class EffectPass {
@@ -32,6 +34,10 @@ namespace ui {
         /// copies a trivially copyable command into the frame queue for deferred rendering.
         template <typename Command>
         bool submit(ImDrawList& draw_list, const Command& command) const;
+
+        /// allows filling in information recorded during painting before the draw list is rendered.
+        template <typename Command>
+        Command* submit_editable(ImDrawList& draw_list, const Command& command) const;
 
     private:
         friend class EffectRegistry;
@@ -105,7 +111,7 @@ namespace ui {
         };
 
         EffectPass register_effect(EffectDefinition definition, std::size_t command_size, std::size_t command_alignment);
-        bool submit(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const;
+        void* submit(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const;
         static void render_command(const ImDrawList* draw_list, const ImDrawCmd* draw_command);
         const Entry* find(uint32_t id) const;
 
@@ -114,15 +120,21 @@ namespace ui {
             {.max_blocks_per_chunk = 1, .largest_required_pool_block = 1024 * 1024}
         };
         mutable std::pmr::monotonic_buffer_resource m_command_memory{&m_command_pool};
-        std::array<EffectPass, 4> m_slots;
+        std::array<EffectPass, static_cast<std::size_t>(EffectSlot::Count)> m_slots;
         uint32_t m_next_id = 1;
         bool m_initialized = false;
     };
 
     template <typename Command>
     bool EffectPass::submit(ImDrawList& draw_list, const Command& command) const {
+        return submit_editable(draw_list, command) != nullptr;
+    }
+
+    template <typename Command>
+    Command* EffectPass::submit_editable(ImDrawList& draw_list, const Command& command) const {
         static_assert(std::is_trivially_copyable_v<Command>);
-        return m_registry != nullptr && m_registry->submit(draw_list, m_id, &command, sizeof(Command));
+        return m_registry != nullptr ? static_cast<Command*>(m_registry->submit(draw_list, m_id, &command, sizeof(Command)))
+                                     : nullptr;
     }
 
 } // namespace ui

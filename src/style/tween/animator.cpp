@@ -46,6 +46,15 @@ static AnimationValue interpolate_animation_value(const AnimationValue& start, c
     );
 }
 
+static Color add_animation_color(const Color& value, const Color& amount) {
+    const ImVec4 color = value.rgba();
+    const ImVec4 color_amount = amount.rgba();
+    return rgba(
+        std::clamp(color.x + color_amount.x, 0.0F, 1.0F), std::clamp(color.y + color_amount.y, 0.0F, 1.0F),
+        std::clamp(color.z + color_amount.z, 0.0F, 1.0F), std::clamp(color.w + color_amount.w, 0.0F, 1.0F)
+    );
+}
+
 static AnimationValue add_animation_value(const AnimationValue& value, const AnimationValue& amount) {
     const auto* float_value = std::get_if<float>(&value);
     if (float_value != nullptr) {
@@ -58,12 +67,17 @@ static AnimationValue add_animation_value(const AnimationValue& value, const Ani
         return ImVec2{vec2_value->x + amount_vec2.x, vec2_value->y + amount_vec2.y};
     }
 
-    const ImVec4 color = std::get<Color>(value).rgba();
-    const ImVec4 color_amount = std::get<Color>(amount).rgba();
-    return rgba(
-        std::clamp(color.x + color_amount.x, 0.0F, 1.0F), std::clamp(color.y + color_amount.y, 0.0F, 1.0F),
-        std::clamp(color.z + color_amount.z, 0.0F, 1.0F), std::clamp(color.w + color_amount.w, 0.0F, 1.0F)
-    );
+    const auto* shadow = std::get_if<DropShadow>(&value);
+    if (shadow != nullptr) {
+        const auto& delta = std::get<DropShadow>(amount);
+        return DropShadow{
+            {shadow->offset.x + delta.offset.x, shadow->offset.y + delta.offset.y},
+            std::max(0.0f, shadow->blur + delta.blur),
+            add_animation_color(shadow->color, delta.color),
+        };
+    }
+
+    return add_animation_color(std::get<Color>(value), std::get<Color>(amount));
 }
 
 static AnimationValue animation_track_value(const AnimationTrack& track, float time) {

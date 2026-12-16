@@ -31,6 +31,7 @@ namespace ui {
         using ComputedStyle::box_sizing;
         using ComputedStyle::color;
         using ComputedStyle::cursor;
+        using ComputedStyle::drop_shadow;
         using ComputedStyle::font;
         using ComputedStyle::font_size;
         using ComputedStyle::font_slant;
@@ -99,6 +100,7 @@ namespace ui {
         Style& border_bottom(float size, BorderType type = BorderType::Solid);
         Style& border_style(BorderType value);
         Style& box_shadow(BoxShadow value);
+        Style& drop_shadow(DropShadow value);
         Style& blur(int value);
 
         Style& scrollbar(const Theme::Scrollbar& value);
