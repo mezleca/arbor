@@ -14,16 +14,10 @@ namespace ui {
     using AnimationValue = std::variant<float, ImVec2, Color, DropShadow>;
 
     struct AnimationTarget {
-        // reads the value displayed when a track starts.
         AnimationValue (*read)(void*) = nullptr;
-
-        // reads the value restored after a release track completes.
+        // read when a release track starts so it uses the latest base value
         AnimationValue (*base)(void*) = nullptr;
-
-        // writes the value interpolated for the current frame.
         void (*write)(void*, const AnimationValue&) = nullptr;
-
-        // restores the target after a release track completes.
         void (*release)(void*) = nullptr;
         void* context = nullptr;
         const void* identity = nullptr;
@@ -47,7 +41,7 @@ namespace ui {
 
     class AnimationSequence final {
     public:
-        /// writes interpolated values to a float, ImVec2, or Color reference that must remain alive until this track ends.
+        /// keep the referenced value alive until the track ends
         template <Animatable T>
         AnimationSequence& to(T& value, T target, TransitionSpec transition = {}) {
             return to(animation_target(value), target, transition);

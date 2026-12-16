@@ -58,7 +58,6 @@ namespace ui {
             m_state.fade_out(transition);
         }
 
-        /// shows a plain text tooltip while the pointer hovers this node.
         StyledNode& set_tooltip(std::string text);
 
         /// shows a tooltip while the pointer hovers this node. the callback emits the tooltip content.
@@ -101,7 +100,6 @@ namespace ui {
         void remove_before();
         void remove_after();
 
-        /// remeasures descendants because they may inherit this font.
         StyledNode& set_font(FontReference font, float size = 0.0f);
 
         /// resolves the local font, then the closest styled ancestor, then imgui's font.
@@ -132,7 +130,7 @@ namespace ui {
 
         void request_size(LayoutSize size) override;
 
-        /// adds padding and borders to the content measurement, keeping at least one configured text line in height.
+        /// reserves at least one configured text line
         void set_measured_content_size(ImVec2 size);
 
         Painter painter() const;

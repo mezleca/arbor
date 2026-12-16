@@ -85,14 +85,8 @@ void Surface::set_theme(Theme theme) {
 }
 
 ImFont* Surface::resolve_font(Font* font) {
-    if (font != nullptr) {
-        ImFont* result = font->get();
-        if (result != nullptr) {
-            return result;
-        }
-    }
-
-    return ImGui::GetFont();
+    ImFont* resolved = font != nullptr ? font->get() : nullptr;
+    return resolved != nullptr ? resolved : ImGui::GetFont();
 }
 
 ImFont* Surface::get_font(std::string_view id) const {
@@ -126,7 +120,7 @@ void Surface::initialize(bool enable_debugger) {
     const ImGuiContextScope scope(m_context);
 
     ImGuiIO& io = ImGui::GetIO();
-    // the surface applies the final cursor after drawing, platform updates would compete with it
+    // reserve cursor updates for the surface after drawing
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
@@ -144,7 +138,7 @@ void Surface::initialize(bool enable_debugger) {
         throw std::runtime_error("failed to initialize effects");
     }
 
-    // attach the surface root before adding content so descendants inherit its router and profiler.
+    // attach the router and profiler before adding descendants
     m_root = std::make_unique<LayerContainer>("ui-surface", LayerMode::Window);
     m_root->set_direction(StackDirection::Horizontal);
     Node& root = *m_root;
@@ -162,7 +156,7 @@ void Surface::initialize(bool enable_debugger) {
 }
 
 void Surface::configure_style(float scale) {
-    // imgui rounds scaled style dimensions. rebuild unscaled defaults to avoid accumulating that rounding across zoom changes.
+    // reset to unscaled defaults before applying zoom to avoid accumulating ImGui rounding
     ImGuiStyle& style = ImGui::GetStyle();
     style = ImGuiStyle{};
     m_content_scale = scale;
@@ -232,7 +226,7 @@ bool Surface::dispatch(UiEvent& event) {
 
     const bool handled = input_router().dispatch(event);
 
-    // route the click first so its trigger sees the popup before an outside release closes it.
+    // close outside popups after routing the release to their triggers
     if (event.type == EventType::PointerUp && event.button == PointerButton::Left &&
         ImGui::IsPopupOpen((ImGuiID)0, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
         ImGuiWindow* hovered = nullptr;
@@ -248,7 +242,6 @@ bool Surface::debugger_blocks_pointer_input() const {
 }
 
 void Surface::begin_frame() {
-    // activate this surface's imgui context before the backend starts the next frame.
     m_previous_context = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(m_context);
 
@@ -293,10 +286,9 @@ void Surface::draw() {
 void Surface::end_frame() {
     m_backend->set_mouse_cursor(ImGui::GetMouseCursor());
 
-    // external drawing can add clipped lists after draw() has finalized the root's output.
+    // finalize clipped lists added by external drawing after draw()
     m_paint_state.finish_frame(m_effects);
 
-    // finalize imgui draw data before the backend renders it and closes the draw cycle.
     ImGui::Render();
     if (m_debugger != nullptr) {
         m_debugger->finish_popup_restore();
@@ -313,7 +305,7 @@ void Surface::end_frame() {
         m_profiler->record_gpu_render_ms(m_backend->render(draw_data, m_profiler->enabled()));
     }
 
-    // draw data has been consumed. texture collection must run before leaving this surface's graphics context.
+    // collect textures after rendering while this surface's graphics context is still current
     m_runtime.textures().collect(m_context);
 
     m_profiler->end_frame();

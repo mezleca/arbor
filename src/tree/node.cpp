@@ -71,7 +71,7 @@ Node& Node::set_size(LayoutBounds minimum, LayoutBounds maximum) {
 Node& Node::set_layout(LayoutConfig config) {
     if (m_layout.config() == config) return *this;
 
-    // size and flow changes remeasure ancestors. placement alone keeps the existing measurements.
+    // preserve existing measurements for placement-only changes
     const bool measure_changed = m_layout.size_spec() != config.size || m_layout.in_flow() != config.in_flow;
     if (m_layout.size_spec() != config.size) request_size(config.size);
     m_layout.set_config(config);
@@ -231,7 +231,7 @@ void Node::resolve_position(bool at_cursor) {
         return;
     }
 
-    // flow nodes keep imgui's cursor. arranged nodes resolve their anchor in the parent's content box.
+    // resolve arranged anchors against the parent's content box
     ImVec2 local_position = ImGui::GetCursorPos();
     if (m_layout.has_position() && !at_cursor) {
         const Rect parent_rect = m_layout.parent_content_rect();
@@ -327,6 +327,13 @@ bool Node::has_draw_context() const {
            (m_parent != nullptr || !context->CurrentWindow->IsFallbackWindow);
 }
 
+bool Node::has_direct_input_child() const {
+    return std::ranges::any_of(m_children, [](const auto& child) {
+        return child->has_input_mode() && child->m_visible && child->m_input_enabled && !child->m_removal_pending &&
+               child->enabled();
+    });
+}
+
 void Node::set_visible(bool visible) {
     if (m_visible == visible) {
         return;
@@ -380,11 +387,7 @@ void Node::set_measured_size(ImVec2 size) {
 }
 
 ImVec2 Node::content_size(ImVec2 size) const {
-    const BoxInsets insets = box_insets();
-    return {
-        std::max(0.0F, size.x - insets.horizontal()),
-        std::max(0.0F, size.y - insets.vertical()),
-    };
+    return box_insets().inset_size(size);
 }
 
 ImVec2 Node::outer_size(ImVec2 size) const {
@@ -393,8 +396,7 @@ ImVec2 Node::outer_size(ImVec2 size) const {
 }
 
 Rect Node::content_rect(Rect rect) const {
-    const BoxInsets insets = box_insets();
-    return Rect::from_position_size({rect.min.x + insets.left, rect.min.y + insets.top}, content_size(rect.size()));
+    return box_insets().inset_rect(rect);
 }
 
 void Node::set_visual_rect(Rect rect) {
@@ -446,13 +448,11 @@ std::unique_ptr<Node> Node::detach(Node& child) {
     }
 
     const auto it = std::ranges::find(m_children, &child, &std::unique_ptr<Node>::get);
-    return it == m_children.end() ? nullptr : detach_child(static_cast<size_t>(it - m_children.begin()));
-}
+    if (it == m_children.end()) return nullptr;
 
-std::unique_ptr<Node> Node::detach_child(size_t index) {
-    const auto it = m_children.begin() + static_cast<std::ptrdiff_t>(index);
     std::unique_ptr<Node> result = std::move(*it);
     m_children.erase(it);
+
     result->m_removal_pending = false;
     result->set_parent(nullptr);
     result->set_input_router(nullptr);

@@ -230,7 +230,7 @@ std::optional<double> RaylibBackend::render(ImDrawData* draw_data, bool profile_
     ImGui_ImplOpenGL3_RenderDrawData(draw_data);
     m_gpu_timer.end();
     apply_mouse_cursor();
-    // enddrawing swaps buffers and polls input for the next frame. call it once per application frame.
+    // swap buffers and poll input once per frame through EndDrawing
     EndDrawing();
     return gpu_ms;
 }

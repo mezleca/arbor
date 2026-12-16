@@ -116,7 +116,11 @@ private:
 
         if (m_owner.is_open()) {
             m_owner.close();
-            if (m_owner.m_body->native_popup_open()) return;
+            if (m_owner.m_body->native_popup_open()) {
+                {
+                    return;
+                }
+            }
         }
         m_owner.open();
     }
@@ -159,13 +163,16 @@ DropdownBody::DropdownBody(DropdownWidget& owner) : LayerContainer("body", Layer
     set_layout({.size = {px(0.0F), fit()}, .in_flow = false});
     set_spacing(0.0F);
     fade_out();
+
     m_owner.m_header = &add<Container>("header");
     m_owner.m_option_list = &add<Container>("options");
     m_owner.m_footer = &add<Container>("footer");
+
     for (Container* part : {m_owner.m_header, m_owner.m_option_list, m_owner.m_footer}) {
         part->set_input_mode(InputMode::None);
         part->set_size({grow(), fit()});
     }
+
     m_owner.m_header->set_visible(false);
     m_owner.m_footer->set_visible(false);
 }
@@ -210,7 +217,7 @@ bool DropdownBody::paint() {
     const Rect trigger_rect = m_owner.m_trigger->layout().visual_rect();
     const ImVec2 position = {trigger_rect.min.x, trigger_rect.max.y + (DropdownWidget::POPUP_GAP * dpi_scale())};
 
-    // option lists shrink below their trigger. other popups can reposition to preserve their controls' preferred size.
+    // shrink the option list to fit below its trigger
     assign_size({layout().size().x, std::min(layout().size().y, std::max(0.0f, viewport_work_area().max.y - position.y))});
     set_popup_position(position);
     if (LayerContainer::paint()) {
@@ -264,7 +271,7 @@ void DropdownWidget::close() {
     auto& router = surface().input_router();
     if (m_body->contains(router.focused_node())) router.set_focus(m_trigger);
 
-    // keep the body registered while it fades out. closing rows cannot be selected.
+    // keep the body registered during fade-out while disabling selection
     m_body->set_input_enabled(true);
     m_body->fade_out({TRANSITION_DURATION, easing::linear});
 }
@@ -292,32 +299,61 @@ DropdownWidget::DropdownWidget(
 
 void DropdownWidget::event(UiEvent& event) {
     if (event.type == EventType::KeyDown) {
-        // a visible dropdown also receives keyboard broadcasts meant for other inputs.
-        if (!contains(surface().input_router().focused_node())) return;
-
-        if (event.key == ImGuiKey_Escape && is_open()) {
-            close();
-        } else if (
-            (event.target == m_trigger || m_option_list->contains(event.target)) &&
-            (event.key == ImGuiKey_DownArrow || event.key == ImGuiKey_UpArrow)
-        ) {
-            if (!is_open()) open();
-            navigate(event.key == ImGuiKey_DownArrow ? 1 : -1);
-        } else if (event.target == m_trigger && event.key == ImGuiKey_Enter) {
-            open();
-            navigate(1);
-        } else {
-            return;
+        if (handle_key_press(event)) {
+            event.stop_propagation_and_block_native_input();
         }
-        event.stop_propagation();
-        event.block_native_input();
+        return;
     }
-    if (event.type == EventType::PointerDown && event.target == m_trigger) {
+
+    const bool pressed = event.type == EventType::PointerDown;
+    if (!pressed && event.type != EventType::PointerUp) return;
+
+    const bool on_trigger = event.target == m_trigger;
+    if (pressed && on_trigger) {
         surface().input_router().set_focus(m_trigger);
     }
-    if ((event.type == EventType::PointerDown || event.type == EventType::PointerUp) &&
-        (event.target == this || event.target == m_trigger || m_option_list->contains(event.target))) {
+
+    if (on_trigger || event.target == this || m_option_list->contains(event.target)) {
         event.block_native_input();
+    }
+}
+
+bool DropdownWidget::handle_key_press(const UiEvent& event) {
+    // ignore keyboard broadcasts when focus is outside the dropdown
+    if (!contains(surface().input_router().focused_node())) {
+        return false;
+    }
+
+    switch (event.key) {
+        case ImGuiKey_Escape:
+            if (!is_open()) {
+                return false;
+            }
+
+            close();
+            return true;
+
+        case ImGuiKey_DownArrow:
+        case ImGuiKey_UpArrow:
+            if (event.target != m_trigger && !m_option_list->contains(event.target)) {
+                return false;
+            }
+
+            if (!is_open()) open();
+            navigate(event.key == ImGuiKey_DownArrow ? 1 : -1);
+            return true;
+
+        case ImGuiKey_Enter:
+            if (event.target != m_trigger) {
+                return false;
+            }
+
+            open();
+            navigate(1);
+            return true;
+
+        default:
+            return false;
     }
 }
 

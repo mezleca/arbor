@@ -7,17 +7,29 @@
 
 using namespace ui;
 
-void EffectRegistry::render_command(const ImDrawList* draw_list, const ImDrawCmd* draw_command) {
-    // imgui's callback storage may not satisfy the command header's alignment
-    QueuedCommand command;
+struct registeredEffect {
+    ui::EffectDefinition definition;
+    std::size_t command_size;
+    std::size_t command_alignment;
+    uint32_t id;
+    bool initialized;
+};
+
+struct queuedEffectCommand {
+    EffectRender render;
+    void* user_data;
+    const void* command;
+};
+
+static void replay_effect_command(const ImDrawList* draw_list, const ImDrawCmd* draw_command) {
+    queuedEffectCommand command;
     std::memcpy(&command, draw_command->UserCallbackData, sizeof(command));
     command.render(command.user_data, draw_list, draw_command, command.command);
 }
 
-const EffectRegistry::Entry* EffectRegistry::find(uint32_t id) const {
-    const auto iterator = std::find_if(m_entries.begin(), m_entries.end(), [id](const Entry& entry) { return entry.id == id; });
-    return iterator == m_entries.end() ? nullptr : &*iterator;
-}
+EffectRegistry::EffectRegistry() = default;
+
+EffectRegistry::~EffectRegistry() = default;
 
 EffectPass EffectRegistry::register_effect(EffectDefinition definition, std::size_t command_size, std::size_t command_alignment) {
     if (definition.render == nullptr || command_size == 0 || command_alignment == 0) {
@@ -43,7 +55,7 @@ bool EffectRegistry::unregister_effect(EffectPass pass) {
     }
 
     const uint32_t id = pass.m_id;
-    const auto iterator = std::find_if(m_entries.begin(), m_entries.end(), [id](const Entry& entry) { return entry.id == id; });
+    const auto iterator = std::ranges::find(m_entries, id, &registeredEffect::id);
     if (iterator == m_entries.end()) {
         return false;
     }
@@ -65,8 +77,8 @@ bool EffectRegistry::initialize() {
         return true;
     }
 
-    for (Entry& entry : m_entries) {
-        // release the effects that initialized before this failure in reverse registration order.
+    for (auto& entry : m_entries) {
+        // roll back the initialized effects if this one fails
         if (entry.definition.initialize != nullptr && !entry.definition.initialize(entry.definition.user_data)) {
             shutdown();
             return false;
@@ -87,7 +99,7 @@ void EffectRegistry::begin_frame() {
     // reuse command allocations across frames
     m_command_memory.release();
 
-    for (Entry& entry : m_entries) {
+    for (const auto& entry : m_entries) {
         if (entry.definition.begin_frame != nullptr) {
             entry.definition.begin_frame(entry.definition.user_data);
         }
@@ -111,24 +123,26 @@ void EffectRegistry::shutdown() {
     m_command_pool.release();
 }
 
-void* EffectRegistry::submit(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const {
+void* EffectRegistry::enqueue_command(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const {
     if (!m_initialized || command == nullptr) {
         return nullptr;
     }
 
-    const Entry* entry = find(id);
-    if (entry == nullptr || size != entry->command_size) {
+    const auto entry = std::ranges::find(m_entries, id, &registeredEffect::id);
+    if (entry == m_entries.end() || size != entry->command_size) {
         return nullptr;
     }
 
     void* copied_command = m_command_memory.allocate(size, entry->command_alignment);
     std::memcpy(copied_command, command, size);
-    QueuedCommand queued{entry->definition.render, entry->definition.user_data, copied_command};
-    draw_list.AddCallback(render_command, &queued, sizeof(queued));
+    queuedEffectCommand queued{entry->definition.render, entry->definition.user_data, copied_command};
+    draw_list.AddCallback(replay_effect_command, &queued, sizeof(queued));
+
+    // restore the active rounded clip after ImGui resets the shader program
     if (id != m_slots[static_cast<std::size_t>(EffectSlot::Clip)].m_id) {
         draw_list.AddCallback(ImDrawCallback_ResetRenderState, nullptr);
-        // effect shaders replace imgui's program. restore the active rounded clip after the native reset.
         effect(EffectSlot::Clip).submit(draw_list, ClipCommand{.restore = true});
     }
+
     return copied_command;
 }

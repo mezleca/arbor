@@ -54,7 +54,7 @@ void main() {
 }
 )";
 
-static bool initialize(void*) {
+static bool initialize_gradient_effect(void*) {
     auto& state = states[ImGui::GetCurrentContext()];
     const std::string shader = std::string{"#version 330 core\n"} + CLIP_GLSL + GRADIENT_SAMPLER_GLSL + FRAGMENT_BODY;
     if (!state.effect.initialize(shader.c_str())) return false;
@@ -68,16 +68,14 @@ static bool initialize(void*) {
     return true;
 }
 
-static void render(void*, const ImDrawList*, const ImDrawCmd* command, const void* payload) {
+static void render_gradient(void*, const ImDrawList*, const ImDrawCmd* command, const void* payload) {
     const auto& region = *static_cast<const GradientRegion*>(payload);
     auto it = states.find(ImGui::GetCurrentContext());
     if (it == states.end() || !it->second.effect.begin(*command, region.rect)) return;
 
     auto& state = it->second;
-    GLint viewport[4]{};
-    glGetIntegerv(GL_VIEWPORT, viewport);
     const Rect bounds = state.effect.framebuffer_bounds();
-    const float height = static_cast<float>(viewport[3]);
+    const float height = state.effect.framebuffer_height();
     const float scale = std::min(bounds.size().x / region.rect.size().x, bounds.size().y / region.rect.size().y);
     const float radius = std::clamp(region.rounding * scale, 0.0F, std::min(bounds.size().x, bounds.size().y) * 0.5F);
     glEnable(GL_BLEND);
@@ -93,7 +91,7 @@ static void render(void*, const ImDrawList*, const ImDrawCmd* command, const voi
     OpenGlFullscreenEffect::draw();
 }
 
-static void shutdown(void*) {
+static void shutdown_gradient_effect(void*) {
     auto it = states.find(ImGui::GetCurrentContext());
     if (it == states.end()) return;
     it->second.effect.shutdown();
@@ -101,5 +99,8 @@ static void shutdown(void*) {
 }
 
 void ui::register_opengl_gradient(EffectRegistry& effects) {
-    effects.register_effect<GradientRegion>(EffectSlot::Gradient, {render, initialize, nullptr, shutdown, nullptr});
+    effects.register_effect<GradientRegion>(
+        EffectSlot::Gradient,
+        {.render = render_gradient, .initialize = initialize_gradient_effect, .shutdown = shutdown_gradient_effect}
+    );
 }

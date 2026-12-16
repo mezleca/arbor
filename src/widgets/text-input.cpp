@@ -158,7 +158,7 @@ void TextInputWidget::event(UiEvent& event) {
         m_focus_requested = true;
     }
 
-    // routed clicks may never reach imgui. clear native input focus too so paint cannot reclaim the released focus.
+    // clear native focus so painting cannot reclaim focus after a routed click
     if (event.type == EventType::FocusLost && event.target == this) {
         m_focus_requested = false;
         const ImGuiContextScope scope(surface().imgui_context());
@@ -169,7 +169,7 @@ void TextInputWidget::event(UiEvent& event) {
         m_focus_requested = surface().input_router().set_focus(this);
     }
 
-    if (event.type == EventType::Cancel || (event.type == EventType::KeyDown && event.key == ImGuiKey_Escape)) {
+    if (event.is_cancel_or_escape()) {
         const bool focused = input_state().focused;
         if (focused) {
             surface().input_router().restore_focus(*this);

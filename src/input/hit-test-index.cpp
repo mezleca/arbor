@@ -27,7 +27,7 @@ void HitTestIndex::register_node(Node& node, bool blocker, Rect input_rect, Rect
         return;
     }
 
-    // default hit_rect returns screen bounds. explicit input areas are translated from visual-local coordinates.
+    // translate explicit hit areas from node-local to screen coordinates
     if (!input_rect.valid()) {
         input_rect = node.hit_rect(visual_rect);
     } else {
@@ -93,7 +93,7 @@ HitTestIndex::Route HitTestIndex::route_at(ImVec2 position, EventType type, Rout
             continue;
         }
 
-        // parent geometry is finalized after its children. keep only the deepest hit node of each branch for bubbling.
+        // keep the deepest hit in each branch regardless of registration order
         const auto related = std::ranges::find_if(route.targets, [&](const Entry& entry) {
             return entry.node->contains(it->node) || it->node->contains(entry.node);
         });

@@ -20,7 +20,7 @@ namespace ui {
     class LayerContainer;
 
     struct SurfaceConfig {
-        /// null is rejected during surface construction.
+        // required even when the remaining configuration uses defaults
         std::unique_ptr<Backend> backend;
         bool enable_debugger = false;
         std::unique_ptr<FileDialogBackend> file_dialog_backend;
@@ -28,7 +28,6 @@ namespace ui {
 
     class Surface {
     public:
-        /// keeps a reference to runtime. destroy the surface before runtime and before its backend's platform window.
         explicit Surface(Runtime& runtime, SurfaceConfig config = {});
         ~Surface();
 
@@ -41,41 +40,37 @@ namespace ui {
 
         void process_events();
 
-        /// starts the backend draw cycle and an imgui frame. call after process_events and before update or draw.
+        /// call after process_events and pair with end_frame
         void begin_frame();
 
-        /// renders imgui, completes the backend draw cycle, and restores the previous imgui context.
         void end_frame();
 
-        /// calls begin_frame, update, draw, and end_frame in order.
         void frame();
 
         void update(float dt);
 
         void draw();
 
-        /// routes one platform event through the debugger and application tree.
-        /// returns true when the event was handled or blocked.
+        /// returns true when the event was handled or blocked
         bool dispatch(UiEvent& event);
 
         bool is_done() const {
             return m_done;
         }
 
-        /// multiplies the backend's content scale. applies next frame without changing configured sizes or styles.
+        /// applies the multiplier to the backend's content scale on the next frame
         void set_scale(float scale);
 
         float scale() const {
             return m_scale;
         }
 
-        /// returns the registered font, or imgui's current font when it is unavailable.
+        /// falls back to the current ImGui font if the id cannot be resolved
         ImFont* get_font(std::string_view id) const;
 
-        /// sets the font inherited by widgets that use the primary font.
         void set_primary_font(Font* font);
 
-        /// returns the primary font, falling back to imgui's current font.
+        /// falls back to the current ImGui font if the primary font cannot be resolved
         ImFont* get_primary_font() const;
 
         InputRouter& input_router() {
@@ -94,7 +89,6 @@ namespace ui {
             return *m_profiler;
         }
 
-        /// returns the debugger when diagnostic support was configured, or nullptr otherwise.
         Debugger* debugger() {
             return m_debugger;
         }
@@ -121,7 +115,7 @@ namespace ui {
             return m_theme;
         }
 
-        /// updates imgui metrics and colors, then reapplies theme defaults across the retained tree.
+        /// reapplies theme defaults across the retained tree
         void set_theme(Theme theme);
 
         Runtime& runtime() {

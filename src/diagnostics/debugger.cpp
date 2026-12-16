@@ -669,7 +669,7 @@ bool Debugger::handle_inspect_event(UiEvent& event) {
     if (overlay_contains(event.position)) {
         if (event.type == EventType::PointerDown) {
             m_overlay_pointer_capture = true;
-            // allow a debugger popup to close normally. otherwise save unrelated popups before imgui processes this panel press.
+            // preserve unrelated popups while allowing the debugger's own popup to close
             if (debugger_popup_open(m_overlay_window_id)) {
                 m_popup_state->clear();
             } else {
@@ -858,7 +858,7 @@ void Debugger::draw_highlight() {
     };
     const ImVec2 anchor = to_screen(anchor_local);
     const ImVec2 origin = to_screen(origin_local);
-    const ImVec2 node_top = {(m_highlight.min.x + m_highlight.max.x) * 0.5F, m_highlight.min.y};
+    const ImVec2 node_top = {m_highlight.center().x, m_highlight.min.y};
     const float line_thickness = static_cast<float>(m_highlight_line_thickness);
     const auto draw_marker = [draw_list, node_top, line_thickness](ImVec2 position, ImVec4 color) {
         constexpr float MARKER_SIZE = 3.0F;

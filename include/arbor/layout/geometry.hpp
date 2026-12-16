@@ -142,7 +142,6 @@ namespace ui {
     };
 
     struct Rect {
-        /// returns false for empty or inverted bounds.
         bool valid() const {
             return max.x > min.x && max.y > min.y;
         }
@@ -151,7 +150,11 @@ namespace ui {
             return {max.x - min.x, max.y - min.y};
         }
 
-        /// tests a point against the inclusive bounds.
+        ImVec2 center() const {
+            return {(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
+        }
+
+        /// includes points on the edges
         bool contains(ImVec2 point) const {
             return point.x >= min.x && point.x <= max.x && point.y >= min.y && point.y <= max.y;
         }
@@ -181,6 +184,14 @@ namespace ui {
 
         float axis(bool horizontal_axis) const {
             return horizontal_axis ? horizontal() : vertical();
+        }
+
+        ImVec2 inset_size(ImVec2 size) const {
+            return {std::max(0.0f, size.x - horizontal()), std::max(0.0f, size.y - vertical())};
+        }
+
+        Rect inset_rect(Rect rect) const {
+            return Rect::from_position_size({rect.min.x + left, rect.min.y + top}, inset_size(rect.size()));
         }
 
         ImVec2 window_padding() const {

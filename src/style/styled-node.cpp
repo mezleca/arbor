@@ -18,7 +18,7 @@ void StyledNode::style_changed(void* owner, bool font_changed) {
     auto* node = static_cast<StyledNode*>(owner);
     node->apply_style_size();
 
-    // font changes invalidate inherited metrics throughout the subtree. other style changes remeasure this node.
+    // invalidate inherited metrics when the font changes
     if (font_changed) {
         invalidate_font_cache_subtree(*node);
     } else {
@@ -196,7 +196,7 @@ void StyledNode::draw() {
         return;
     }
 
-    // layers have not begun their window yet. reading must not activate imgui's implicit fallback window.
+    // read the draw list without activating ImGui's implicit fallback window
     paint_state().apply_clip(*ImGui::GetCurrentWindowRead()->DrawList, effect_registry());
     const bool is_disabled = !enabled();
     if (!is_disabled) update_cursor();
@@ -222,7 +222,7 @@ void StyledNode::draw() {
     m_transform_windows.clear();
     m_transform_windows.reserve(context.Windows.Size);
 
-    // active windows already contain this frame's vertices. opening an inactive child resets its buffer, so start at zero.
+    // start at zero for inactive windows because opening them resets their vertex buffers
     for (ImGuiWindow* window : context.Windows) {
         const int first_vertex = window->LastFrameActive == context.FrameCount ? window->DrawList->VtxBuffer.Size : 0;
         m_transform_windows.emplace_back(window, first_vertex);
@@ -231,8 +231,7 @@ void StyledNode::draw() {
     Node::draw();
     if (is_disabled) update_cursor();
 
-    const Rect rect = layout().visual_rect();
-    const ImVec2 center = {(rect.min.x + rect.max.x) * 0.5F, (rect.min.y + rect.max.y) * 0.5F};
+    const ImVec2 center = layout().visual_rect().center();
     const float rotation = rotation_deg * std::numbers::pi_v<float> / 180.0F;
     const float sine = std::sin(rotation);
     const float cosine = std::cos(rotation);

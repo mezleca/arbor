@@ -27,7 +27,7 @@ void PaintState::push_clip(Rect rect, float rounding, bool intersect) {
     m_clip = parent;
     if (rounding == 0.0f) return;
 
-    // queued callbacks keep these addresses until rendering ends. reuse stable deque entries on the next frame.
+    // keep queued clip addresses stable until rendering ends
     if (m_clip_cursor == m_clip_regions.size()) m_clip_regions.emplace_back();
     RoundedClip& clip = m_clip_regions[m_clip_cursor++];
     clip = {rect, rounding, parent, ++m_clip_id, parent != nullptr ? parent->depth + 1 : 1};
@@ -62,7 +62,7 @@ void PaintState::apply_clip(ImDrawList& draw_list, EffectRegistry* effects) {
 void PaintState::finish_frame(EffectRegistry& effects) {
     assert(m_clip_stack.empty()); // NOLINT(cert-dcl03-c,misc-static-assert): the clip stack changes at runtime.
 
-    // imgui renders child windows as separate draw lists. no list may leave its mask active for the next window.
+    // clear each draw list's mask before ImGui renders the next window
     for (auto& [list, clip] : m_clipped_lists) {
         if (clip != nullptr) effects.effect(EffectSlot::Clip).submit(*list, ClipCommand{});
         clip = nullptr;

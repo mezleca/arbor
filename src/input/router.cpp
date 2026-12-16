@@ -278,7 +278,7 @@ bool InputRouter::dispatch_release(UiEvent& event) {
 
     const bool released_all = !std::ranges::contains(m_pressed, true, &PressedPointer::down);
 
-    // preserve capture transferred by the release handler. an intercepted release cancels the unfinished interaction.
+    // cancel an intercepted release without disturbing capture transferred by the handler
     if (m_pointer_capture == captured) {
         if (!route_release) {
             cancel_capture();
@@ -328,7 +328,7 @@ void InputRouter::dispatch_branch(Node& target, UiEvent& event, std::vector<Node
 }
 
 bool InputRouter::dispatch_keyboard(UiEvent& event) {
-    // snapshot attachment order before handlers can mutate the tree. focus receives the event first.
+    // snapshot attachment order before dispatching to the focused node
     const std::vector<Node*> nodes = m_attached_nodes;
     std::vector<Node*> visited;
     Node* scope = nullptr;
@@ -367,12 +367,12 @@ void InputRouter::route_pointer(UiEvent& event, std::vector<Node*>* reached, con
         return;
     }
 
-    // snapshot before callbacks can open another layer. newly registered targets wait for the next event.
+    // snapshot targets before callbacks can open another layer
     auto route = m_hit_test.route_at(event.position, event.type);
     Node* scope = route.blocker ? route.blocker->node : nullptr;
     Node* front = route.targets.empty() ? scope : route.targets.front().node;
 
-    // release focus before dispatch so the pressed widget can claim it. an ownerless blocker absorbs the press instead.
+    // release focus before dispatch unless an ownerless blocker absorbs the press
     if (event.type == EventType::PointerDown && m_focused_node != nullptr && !m_focused_node->contains(front) &&
         (!route.blocker || scope != nullptr)) {
         set_focus(nullptr);
@@ -394,7 +394,7 @@ void InputRouter::route_pointer(UiEvent& event, std::vector<Node*>* reached, con
             return;
         }
 
-        // release reaches hit descendants before bubbling to capture. unrelated overlapping branches stay excluded.
+        // route releases through hit descendants of the capture owner
         std::erase_if(route.targets, [captured](const auto& entry) { return !captured->contains(entry.node); });
     }
 
@@ -407,7 +407,7 @@ void InputRouter::dispatch_targets(
     Node* scope = route.blocker ? route.blocker->node : nullptr;
     std::vector<Node*> visited;
 
-    // no descendant was hit. deliver only to the blocker and suppress native input.
+    // deliver to the blocker alone when no descendant was hit
     if (route.blocker && route.targets.empty()) {
         event.block_native_input();
         event.target = scope;

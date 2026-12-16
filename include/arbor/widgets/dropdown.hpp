@@ -95,6 +95,7 @@ namespace ui {
         void finish_close();
         void update_label_layout();
         void event(UiEvent& event) override;
+        bool handle_key_press(const UiEvent& event);
         void on_update(float dt) override;
         void navigate(int direction);
 

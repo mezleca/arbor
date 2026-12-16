@@ -146,7 +146,7 @@ public:
         lunasvg::Bitmap bitmap = m_document->renderToBitmap(width, height);
         bitmap.convertToRGBA();
 
-        // the upload copies these pixels. the size cache only needs the gpu texture id afterward.
+        // retain only the GPU texture after OpenGL copies the pixels
         const GLuint texture = create_opengl_texture(width, height, GL_RGBA, bitmap.data());
 
         cache.emplace(size_key, SvgContextTexture{texture, ImGui::GetFrameCount()});
@@ -178,7 +178,7 @@ public:
     }
 
     TextureMemoryUsage memory_usage(ImGuiContext* context) const override {
-        // lunasvg does not expose document allocation sizes. use source bytes as the cpu estimate.
+        // estimate CPU usage from source bytes because LunaSVG does not expose document allocation sizes
         TextureMemoryUsage usage{m_source_bytes, 0};
         for (const auto& [owner, cache] : m_textures) {
             if (context != nullptr && owner != context) {
@@ -310,7 +310,7 @@ public:
             );
             texture.revision = m_revision;
         } else if (texture.revision != m_revision) {
-            // upload only the dirty area for consecutive revisions. skipped revisions require the complete decoded bitmap.
+            // upload the dirty area only when the cached revision is consecutive
             if (texture.revision + 1 == m_revision && has_area(m_dirty)) {
                 update_gif_texture(texture.id, *m_bitmap, static_cast<int>(m_size.x), m_dirty);
             } else {
@@ -414,7 +414,7 @@ static bool is_gif(std::string_view content) {
 }
 
 std::unique_ptr<Texture> OpenGLTextureLoader::load(const std::filesystem::path& location, std::string) {
-    // decode the source here without allocating gpu objects. get uploads per context and rasterizes svg at the requested size.
+    // defer GPU uploads and size-dependent SVG rasterization until the texture is requested
     const std::filesystem::path extension = location.extension();
     if (extension == ".gif") {
         return std::make_unique<OpenGLGifTexture>(load_binary_file(location));

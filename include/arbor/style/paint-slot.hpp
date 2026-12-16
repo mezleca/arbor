@@ -7,19 +7,15 @@
 #include <functional>
 
 namespace ui {
-    // valid during the paint callback. vertex transforms run after the callback returns.
     struct PaintContext {
-        /// converts native layout bounds to the logical coordinates accepted by painter.
-        PaintContext(Rect rect, Rect content_rect, Painter painter, const ComputedStyle& style);
+        /// converts screen bounds to logical coordinates before vertex transforms
+        PaintContext(Rect screen_rect, Rect screen_content_rect, Painter painter, const ComputedStyle& style);
 
-        // outer bounds in logical coordinates before the node's vertex transform.
         Rect rect;
-
-        // rect inset by the owning node's padding and borders, including for before/after slots.
+        // excludes the owning node's padding and borders even in decoration slots
         Rect content_rect;
         Painter painter;
-
-        // widget style in widget hooks, decoration style in before/after callbacks.
+        // uses the slot's style in before and after callbacks
         const ComputedStyle& style;
     };
 

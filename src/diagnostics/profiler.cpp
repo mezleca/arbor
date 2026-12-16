@@ -138,7 +138,7 @@ double Profiler::node_duration_ms(uint64_t node_identity) const {
         return 0.0;
     }
 
-    // build the node index once. each node total is the sum of its update and draw zones.
+    // index nodes once before accumulating update and draw times
     const FrameBuffer& frame = m_frames[m_read_index];
     if (!frame.node_durations_ready) {
         for (const ProfileEvent& event : frame.events) {
@@ -193,7 +193,7 @@ bool Profiler::save_report() const {
         return false;
     }
 
-    // persist aggregate frame timing and the latest frame snapshot. raw events stay in memory.
+    // persist frame totals and the latest snapshot without writing raw events
     std::error_code error;
     std::filesystem::create_directories(m_output_path.parent_path(), error);
     if (error) {
@@ -250,7 +250,7 @@ Profiler::ZoneToken Profiler::begin_zone(std::string_view name, uint64_t node_id
     }
 
     FrameBuffer& frame = m_frames[m_write_index];
-    // count overflow without adding an event. existing zones keep their indices.
+    // count overflow without changing existing zone indices
     if (frame.events.size() >= EVENT_CAPACITY) {
         ++frame.dropped;
         return {};
@@ -284,7 +284,7 @@ void Profiler::record_node_draw() {
 }
 
 void Profiler::record_root_phase_times(FrameBuffer& frame) const {
-    // root phase times are inclusive. layout and input sum all node zones.
+    // use inclusive timings for root phases and sum node zones for layout and input
     for (const ProfileEvent& event : frame.events) {
         const double duration = profile_milliseconds(event.start, event.end);
         if (event.name == "Node::layout") {

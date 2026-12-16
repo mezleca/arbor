@@ -77,7 +77,7 @@ namespace ui {
     };
 
     struct UiEvent {
-        /// target of the current branch. stays unchanged while bubbling through parents, then changes for underlying targets.
+        // stays fixed within one branch and changes for underlying targets
         Node* target = nullptr;
 
         ImVec2 position;
@@ -100,6 +100,10 @@ namespace ui {
             return event;
         }
 
+        bool is_cancel_or_escape() const {
+            return type == EventType::Cancel || (type == EventType::KeyDown && key == ImGuiKey_Escape);
+        }
+
         /// handled alone leaves routing and native forwarding unchanged. stopping propagation also consumes the event
         /// and skips remaining handlers and routing branches. native blocking independently suppresses imgui forwarding.
         void mark_handled() {
@@ -119,6 +123,11 @@ namespace ui {
 
         void block_native_input() {
             native_input_blocked = true;
+        }
+
+        void stop_propagation_and_block_native_input() {
+            stop_propagation();
+            block_native_input();
         }
     };
 

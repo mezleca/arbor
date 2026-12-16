@@ -21,7 +21,7 @@ void Painter::push_clip(Rect rect, float rounding, bool intersect) const {
     rect = to_screen(rect);
     m_state->push_clip(rect, rounding * m_scale, intersect);
 
-    // the shader owns the exact edge. a conservative pixel scissor must not cut its antialiasing coverage.
+    // round the scissor outward to preserve the shader's antialiasing coverage
     if (rounding > 0.0f && rect.valid()) {
         const ImVec2 density = ImGui::GetIO().DisplayFramebufferScale;
         const ImVec2 origin = ImGui::GetMainViewport()->Pos;
@@ -138,7 +138,7 @@ void Painter::border(Rect rect, const ComputedStyle& style, const Color& source)
     };
     const float stroke_radius = std::max(0.0f, style.border_radius() - (style.border_thickness() * 0.5f)) * m_scale;
 
-    // the inset path already positions the stroke. a local scissor would cut its aa fringe and stay fixed after rotation.
+    // leave the inset stroke unclipped so its antialiasing follows rotation
     const auto draw_edges = [&](const BorderPath& path) {
         const auto draw_edge = [&](uint8_t side, BorderEdge edge) {
             if (edge.type != BorderType::None) {

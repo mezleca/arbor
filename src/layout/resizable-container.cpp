@@ -69,22 +69,20 @@ void ResizableContainer::mouse_release_event(UiEvent& event) {
 
     m_resizing = ResizeAxes::None;
     release_pointer();
-    event.block_native_input();
-    event.stop_propagation();
+    event.stop_propagation_and_block_native_input();
 }
 
 void ResizableContainer::mouse_press_event(UiEvent& event) {
     if (m_resize == ResizeAxes::None || event.button != PointerButton::Left || !resize_handle().contains(event.position)) return;
 
-    // capture the drag before recording its origin. later motion uses this pointer position and size.
+    // capture the pointer before starting a resize
     if (!capture_pointer()) return;
 
     m_drag_start = event.position;
     m_previous_size = layout().size();
     m_resizing = m_resize;
     event.prevent_default();
-    event.block_native_input();
-    event.stop_propagation();
+    event.stop_propagation_and_block_native_input();
 }
 
 void ResizableContainer::mouse_move_event(UiEvent& event) {
@@ -114,8 +112,7 @@ void ResizableContainer::mouse_move_event(UiEvent& event) {
     if ((m_resizing & ResizeAxes::Y) != ResizeAxes::None) resize_axis(false, updated.height, m_previous_size.y);
 
     set_size(updated);
-    event.block_native_input();
-    event.stop_propagation();
+    event.stop_propagation_and_block_native_input();
 }
 
 void ResizableContainer::draw_resize_indicator() {

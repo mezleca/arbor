@@ -49,7 +49,7 @@ CheckboxWidget::CheckboxWidget(WidgetValue<bool> value, std::string label, Label
     set_size({fit(), fit()});
     set_content_alignment(Anchor::CenterLeft);
 
-    // the checkbox owns the frame's hit region. decorative containers must not register additional targets.
+    // leave pointer targeting to the checkbox rather than its decorative children
     m_box_node = &add<Container>("box", "Box");
     m_box_node->set_input_mode(InputMode::None);
     m_box_node->set_size({px(m_box_size), px(m_box_size)});

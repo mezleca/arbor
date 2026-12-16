@@ -43,7 +43,7 @@ float LayoutAxis::intrinsic(float measured, float insets, BoxSizing box_sizing) 
         size = (value * dpi_scale()) + (box_sizing == BoxSizing::ContentBox ? insets : 0.0f);
     }
 
-    // percentage limits cannot participate in measurement of an unresolved parent. pixels still limit its fit size.
+    // apply pixel limits while the parent size is still unresolved
     return constrain_extent(
         size, minimum.percentage ? 0.0f : minimum.value * dpi_scale(),
         maximum.percentage ? std::numeric_limits<float>::infinity() : maximum.value * dpi_scale(), insets, box_sizing

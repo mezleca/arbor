@@ -12,7 +12,7 @@
 
 using namespace ui;
 
-struct BoxShadowGlState {
+struct boxShadowResources {
     OpenGlFullscreenEffect effect;
     GLint shape = -1;
     GLint cutout = -1;
@@ -25,19 +25,7 @@ struct BoxShadowGlState {
     GradientUniforms sampler;
 };
 
-static std::unordered_map<ImGuiContext*, BoxShadowGlState> gl_states;
-static BoxShadowGlState* gl_state = nullptr;
-
-static bool select_gl_state() {
-    ImGuiContext* context = ImGui::GetCurrentContext();
-    if (context == nullptr) {
-        gl_state = nullptr;
-        return false;
-    }
-
-    gl_state = &gl_states[context];
-    return true;
-}
+static std::unordered_map<ImGuiContext*, boxShadowResources> resources_by_context;
 
 static constexpr const char* FRAGMENT_BODY = R"(
 uniform vec4 shape;
@@ -118,42 +106,34 @@ vec4 sampled = sample_color(point, gradient_bounds);
 color = vec4(sampled.rgb, sampled.a * coverage * opacity * clip_coverage());
 })";
 
-static bool create_program() {
+static bool initialize_box_shadow_program(boxShadowResources& resources) {
     const std::string fragment_source = std::string{"#version 330 core\n"} + CLIP_GLSL + GRADIENT_SAMPLER_GLSL + FRAGMENT_BODY;
-    if (!gl_state->effect.initialize(fragment_source.c_str())) {
+    if (!resources.effect.initialize(fragment_source.c_str())) {
         return false;
     }
 
-    const GLuint program = gl_state->effect.program();
-    gl_state->shape = glGetUniformLocation(program, "shape");
-    gl_state->cutout = glGetUniformLocation(program, "cutout");
-    gl_state->rounding = glGetUniformLocation(program, "rounding");
-    gl_state->cutout_rounding = glGetUniformLocation(program, "cutout_rounding");
-    gl_state->sigma = glGetUniformLocation(program, "sigma");
-    gl_state->viewport_height = glGetUniformLocation(program, "viewport_height");
-    gl_state->gradient_bounds = glGetUniformLocation(program, "gradient_bounds");
-    gl_state->opacity = glGetUniformLocation(program, "opacity");
-    gl_state->sampler = find_gradient_uniforms(program);
+    const GLuint program = resources.effect.program();
+    resources.shape = glGetUniformLocation(program, "shape");
+    resources.cutout = glGetUniformLocation(program, "cutout");
+    resources.rounding = glGetUniformLocation(program, "rounding");
+    resources.cutout_rounding = glGetUniformLocation(program, "cutout_rounding");
+    resources.sigma = glGetUniformLocation(program, "sigma");
+    resources.viewport_height = glGetUniformLocation(program, "viewport_height");
+    resources.gradient_bounds = glGetUniformLocation(program, "gradient_bounds");
+    resources.opacity = glGetUniformLocation(program, "opacity");
+    resources.sampler = find_gradient_uniforms(program);
     return true;
 }
 
-static bool ensure_gl_state() {
-    return gl_state->effect.program() != 0 || create_program();
-}
-
 static void render_box_shadow(void*, const ImDrawList*, const ImDrawCmd* command, const void* payload) {
+    const auto state = resources_by_context.find(ImGui::GetCurrentContext());
+    if (state == resources_by_context.end()) return;
+
     const auto* region = static_cast<const BoxShadowRegion*>(payload);
-    if (region == nullptr || !select_gl_state() || !ensure_gl_state()) {
-        return;
-    }
+    auto& resources = state->second;
+    if (!resources.effect.begin(*command, region->bounds)) return;
 
-    if (!gl_state->effect.begin(*command, region->bounds)) {
-        return;
-    }
-
-    GLint viewport[4]{};
-    glGetIntegerv(GL_VIEWPORT, viewport);
-    const int height = viewport[3];
+    const float framebuffer_height = resources.effect.framebuffer_height();
     const FramebufferTransform transform = framebuffer_transform();
     const float scale_factor = std::min(transform.scale.x, transform.scale.y);
 
@@ -161,7 +141,7 @@ static void render_box_shadow(void*, const ImDrawList*, const ImDrawCmd* command
     const ImVec2 shape_max = transform.apply(region->shape.max);
     const ImVec2 cutout_min = transform.apply(region->cutout.min);
     const ImVec2 cutout_max = transform.apply(region->cutout.max);
-    const Rect bounds = gl_state->effect.framebuffer_bounds();
+    const Rect bounds = resources.effect.framebuffer_bounds();
 
     const float shape_width = shape_max.x - shape_min.x;
     const float shape_height = shape_max.y - shape_min.y;
@@ -173,39 +153,44 @@ static void render_box_shadow(void*, const ImDrawList*, const ImDrawCmd* command
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glUniform4f(gl_state->shape, shape_min.x, shape_min.y, shape_max.x, shape_max.y);
-    glUniform4f(gl_state->cutout, cutout_min.x, cutout_min.y, cutout_max.x, cutout_max.y);
-    glUniform1f(gl_state->rounding, radius);
-    glUniform1f(gl_state->cutout_rounding, region->cutout_rounding * scale_factor);
-    glUniform1f(gl_state->sigma, blur);
-    glUniform1f(gl_state->viewport_height, static_cast<float>(height));
-    const float framebuffer_height = static_cast<float>(height);
+    glUniform4f(resources.shape, shape_min.x, shape_min.y, shape_max.x, shape_max.y);
+    glUniform4f(resources.cutout, cutout_min.x, cutout_min.y, cutout_max.x, cutout_max.y);
+    glUniform1f(resources.rounding, radius);
+    glUniform1f(resources.cutout_rounding, region->cutout_rounding * scale_factor);
+    glUniform1f(resources.sigma, blur);
+    glUniform1f(resources.viewport_height, framebuffer_height);
     glUniform4f(
-        gl_state->gradient_bounds, bounds.min.x, framebuffer_height - bounds.max.y, bounds.max.x,
+        resources.gradient_bounds, bounds.min.x, framebuffer_height - bounds.max.y, bounds.max.x,
         framebuffer_height - bounds.min.y
     );
-    glUniform1f(gl_state->opacity, region->opacity);
-    upload_gradient(gl_state->sampler, region->color, region->gradient);
-    apply_opengl_clip(gl_state->effect.program());
+    glUniform1f(resources.opacity, region->opacity);
+    upload_gradient(resources.sampler, region->color, region->gradient);
+    apply_opengl_clip(resources.effect.program());
     OpenGlFullscreenEffect::draw();
 }
 
 static bool initialize_box_shadow_effect(void*) {
-    return GLAD_GL_VERSION_3_3 && select_gl_state() && ensure_gl_state();
+    ImGuiContext* context = ImGui::GetCurrentContext();
+    if (!GLAD_GL_VERSION_3_3 || context == nullptr) return false;
+
+    auto [state, inserted] = resources_by_context.try_emplace(context);
+    if (!inserted || initialize_box_shadow_program(state->second)) return true;
+
+    resources_by_context.erase(state);
+    return false;
 }
 
 static void shutdown_box_shadow_effect(void*) {
-    if (!select_gl_state()) {
-        return;
-    }
+    const auto state = resources_by_context.find(ImGui::GetCurrentContext());
+    if (state == resources_by_context.end()) return;
 
-    gl_state->effect.shutdown();
-    gl_states.erase(ImGui::GetCurrentContext());
-    gl_state = nullptr;
+    state->second.effect.shutdown();
+    resources_by_context.erase(state);
 }
 
 void ui::register_opengl_box_shadow(EffectRegistry& effects) {
     effects.register_effect<BoxShadowRegion>(
-        EffectSlot::BoxShadow, {render_box_shadow, initialize_box_shadow_effect, nullptr, shutdown_box_shadow_effect, nullptr}
+        EffectSlot::BoxShadow,
+        {.render = render_box_shadow, .initialize = initialize_box_shadow_effect, .shutdown = shutdown_box_shadow_effect}
     );
 }

@@ -4,8 +4,9 @@
 
 using namespace ui;
 
-PaintContext::PaintContext(Rect rect, Rect content_rect, Painter painter, const ComputedStyle& style)
-    : rect(painter.to_logical(rect)), content_rect(painter.to_logical(content_rect)), painter(painter), style(style) {}
+PaintContext::PaintContext(Rect screen_rect, Rect screen_content_rect, Painter painter, const ComputedStyle& style)
+    : rect(painter.to_logical(screen_rect)), content_rect(painter.to_logical(screen_content_rect)), painter(painter),
+      style(style) {}
 
 PaintSlot::PaintSlot(void* change_owner, Style::ChangeCallback change_callback) {
     m_style.set_change_callback(change_owner, change_callback);
@@ -21,13 +22,12 @@ void PaintSlot::paint(Painter painter, Rect rect, Rect content_rect) {
         return;
     }
 
-    const PaintContext context{rect, content_rect, painter, m_style};
-
-    // callbacks can observe layout during transparent frames. the painter applies opacity to their drawing operations.
+    // keep layout callbacks active while the painter suppresses transparent output
     if (m_draw_callback) {
+        const PaintContext context{rect, content_rect, painter, m_style};
         m_draw_callback(context);
         return;
     }
 
-    painter.frame(context.rect, m_style);
+    painter.frame(painter.to_logical(rect), m_style);
 }

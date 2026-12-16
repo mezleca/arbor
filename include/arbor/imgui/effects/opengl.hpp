@@ -8,11 +8,6 @@
 namespace ui {
     class EffectRegistry;
 
-    GLuint create_opengl_effect_program(const char* vertex_shader, const char* fragment_shader);
-
-    // registers the clip, blur, box shadow and gradient effects available to opengl backends.
-    void register_opengl_effects(EffectRegistry& effects);
-
     struct FramebufferTransform {
         ImVec2 display_position;
         ImVec2 scale;
@@ -23,6 +18,8 @@ namespace ui {
     };
 
     FramebufferTransform framebuffer_transform();
+    GLuint create_opengl_effect_program(const char* vertex_shader, const char* fragment_shader);
+    void register_opengl_effects(EffectRegistry& effects);
 
     class OpenGlFullscreenEffect {
     public:
@@ -32,22 +29,25 @@ namespace ui {
 
         bool initialize(const char* fragment_shader);
 
-        // shutdown must run before destroying the current opengl context.
+        // release resources before destroying the OpenGL context
         void shutdown();
 
-        // intersect effect bounds with the command clip before enabling scissor.
         bool begin(const ImDrawCmd& command, Rect bounds);
         GLint uniform(const char* name) const;
         GLuint program() const {
             return m_program;
         }
 
-        // y uses the opengl framebuffer's bottom-left origin.
+        // use the OpenGL framebuffer's bottom-left origin
         Rect framebuffer_bounds() const;
+        float framebuffer_height() const {
+            return m_framebuffer_height;
+        }
 
         // copies framebuffer_bounds into captured_texture for a pass that reads prior draw commands.
         bool capture();
         GLuint captured_texture() const;
+
         static void draw();
 
     private:
@@ -56,5 +56,6 @@ namespace ui {
         GLuint m_texture = 0;
         ImVec2 m_texture_size;
         Rect m_bounds;
+        float m_framebuffer_height = 0.0f;
     };
 } // namespace ui

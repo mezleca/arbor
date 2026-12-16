@@ -121,7 +121,7 @@ bool ui::apply_opengl_clip(GLuint program) {
     return true;
 }
 
-static void render(void*, const ImDrawList*, const ImDrawCmd*, const void* payload) {
+static void apply_clip_command(void*, const ImDrawList*, const ImDrawCmd*, const void* payload) {
     auto& state = states[ImGui::GetCurrentContext()];
     const auto& command = *static_cast<const ClipCommand*>(payload);
     if (!command.restore) state.clip = command.clip;
@@ -155,7 +155,7 @@ static void render(void*, const ImDrawList*, const ImDrawCmd*, const void* paylo
 
     glUseProgram(state.program);
     if (!state.projection_ready) {
-        // native setup owns projection and clip origin. copy it once per frame instead of duplicating its coordinate rules.
+        // reuse the native projection and clip origin once per frame
         GLfloat projection[16]{};
         glGetUniformfv(state.native_program, state.native_projection, projection);
         glUniformMatrix4fv(state.projection, 1, GL_FALSE, projection);
@@ -164,13 +164,13 @@ static void render(void*, const ImDrawList*, const ImDrawCmd*, const void* paylo
     apply_opengl_clip(state.program);
 }
 
-static void begin_frame(void*) {
+static void reset_clip_frame(void*) {
     auto& state = states[ImGui::GetCurrentContext()];
     state.clip = nullptr;
     state.projection_ready = false;
 }
 
-static void shutdown(void*) {
+static void shutdown_clip_effect(void*) {
     auto found = states.find(ImGui::GetCurrentContext());
     if (found == states.end()) return;
     if (found->second.program != 0) glDeleteProgram(found->second.program);
@@ -178,5 +178,7 @@ static void shutdown(void*) {
 }
 
 void ui::register_opengl_clip(EffectRegistry& effects) {
-    effects.register_effect<ClipCommand>(EffectSlot::Clip, {render, nullptr, begin_frame, shutdown, nullptr});
+    effects.register_effect<ClipCommand>(
+        EffectSlot::Clip, {.render = apply_clip_command, .begin_frame = reset_clip_frame, .shutdown = shutdown_clip_effect}
+    );
 }

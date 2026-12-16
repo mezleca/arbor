@@ -116,8 +116,8 @@ bool OpenGlFullscreenEffect::begin(const ImDrawCmd& command, Rect bounds) {
         return false;
     }
 
-    const float framebuffer_height = static_cast<float>(height);
-    m_bounds = {{bounds_min.x, framebuffer_height - bounds_max.y}, {bounds_max.x, framebuffer_height - bounds_min.y}};
+    m_framebuffer_height = static_cast<float>(height);
+    m_bounds = {{bounds_min.x, m_framebuffer_height - bounds_max.y}, {bounds_max.x, m_framebuffer_height - bounds_min.y}};
     glEnable(GL_SCISSOR_TEST);
     glScissor(left, height - bottom, right - left, bottom - top);
     glDisable(GL_BLEND);

@@ -40,7 +40,7 @@ bool Container::paint() {
     ImGuiChildFlags child_flags = ImGuiChildFlags_AlwaysUseWindowPadding;
     ImGuiWindowFlags window_flags = child_window_flags() | ImGuiWindowFlags_NoBackground;
     const bool scrollable = scroll_active();
-    // keep native scrollbar dragging enabled. routed wheel events enqueue the container's configured scroll behavior.
+    // leave native scrollbar dragging enabled while Arbor routes wheel events
     if (scrollable) {
         window_flags &= ~ImGuiWindowFlags_NoScrollbar;
     }
@@ -96,7 +96,7 @@ bool Container::paint() {
         ImGui::PopClipRect();
     }
 
-    // the child's inner clip can cut off its own border. replace it with the ancestor clip while painting the frame.
+    // use the ancestor clip to keep the child's border visible
     ImGui::PushClipRect({parent_clip.x, parent_clip.y}, {parent_clip.z, parent_clip.w}, false);
     const PaintContext paint_context{resolved_child_rect, content_rect(resolved_child_rect), paint, current_style};
     paint_surface(paint_context);

@@ -28,7 +28,6 @@ namespace ui {
 
     class Container : public StyledNode {
     public:
-        /// its background receives pointer events without blocking targets underneath. use input mode blocker to block them.
         explicit Container(std::string id, std::string_view type_name = "Container");
         Container(std::string id, StackDirection direction, std::string_view type_name = "Container");
 
@@ -44,20 +43,15 @@ namespace ui {
             return m_scroll;
         }
 
-        /// changes which axis stacks flowing children. hidden, removed and out-of-flow children reserve no space.
         Container& set_direction(StackDirection direction);
 
-        /// nowrap by default. wrapping collects items using outer sizes, margins and spacing before sharing grow space
-        /// per line. oversized items occupy a line alone. wrap-reverse swaps cross-start and cross-end.
-        /// lines share spare cross space equally, as with css align-content: stretch. cross grow fills its own line.
+        /// wrapped lines share spare cross-axis space equally, as in CSS align-content: stretch
         Container& set_wrap(StackWrap wrap);
 
-        /// aligns the flowing group within available content space. named anchors map to normalized {x, y} factors,
-        /// and explicit factors are clamped to [0, 1]. this does not change placement of out-of-flow children.
-        /// wrapped groups align each line independently. cross alignment starts at cross-end with wrap-reverse.
+        /// alignment uses normalized factors per line and excludes out-of-flow children
         Container& set_content_alignment(ImVec2 alignment);
 
-        /// pixel gap between consecutive flowing children and wrapped lines, clamped to zero. no gap surrounds the group.
+        /// spacing is in logical pixels and applies between items and lines
         virtual Container& set_spacing(float spacing);
 
         bool accepts_input() const override;

@@ -37,7 +37,7 @@ struct ShadowRaster {
     int radius;
 };
 
-struct BlurTextures {
+struct blurResources {
     GLuint source = 0;
     GLuint ping = 0;
     GLuint framebuffer = 0;
@@ -62,17 +62,17 @@ struct BlurTextures {
     EffectTextureCache<8> shadow_masks;
 };
 
-static std::unordered_map<ImGuiContext*, BlurTextures> texture_sets;
-static BlurTextures* textures = nullptr;
+static std::unordered_map<ImGuiContext*, blurResources> resources_by_context;
+static blurResources* textures = nullptr;
 
-static bool select_textures() {
+static bool select_blur_resources() {
     ImGuiContext* context = ImGui::GetCurrentContext();
     if (context == nullptr) {
         textures = nullptr;
         return false;
     }
 
-    textures = &texture_sets[context];
+    textures = &resources_by_context[context];
     return true;
 }
 
@@ -167,7 +167,7 @@ if (rounded_box(point, region.zw, rounding) > 0.0) discard;
 color = vec4(blurred.rgb, blurred.a * opacity * clip_coverage());
 })";
 
-static bool create_program() {
+static bool initialize_blur_program() {
     const std::string fragment = std::string{"#version 330 core\n"} + CLIP_GLSL + FRAGMENT_SHADER;
     textures->program = create_opengl_effect_program(VERTEX_SHADER, fragment.c_str());
     if (textures->program == 0) {
@@ -196,8 +196,8 @@ static void create_texture(GLuint& texture, int width, int height) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 }
 
-static bool ensure_textures(int width, int height) {
-    if (textures->program == 0 && !create_program()) {
+static bool prepare_blur_targets(int width, int height) {
+    if (textures->program == 0 && !initialize_blur_program()) {
         return false;
     }
 
@@ -222,7 +222,7 @@ static bool ensure_textures(int width, int height) {
     return complete;
 }
 
-static void bind_filter(int width, int height, ImVec4 bounds) {
+static void bind_blur_program(int width, int height, ImVec4 bounds) {
     glUseProgram(textures->program);
     glBindVertexArray(textures->vertex_array);
     glActiveTexture(GL_TEXTURE0);
@@ -231,13 +231,13 @@ static void bind_filter(int width, int height, ImVec4 bounds) {
     glUniform4f(textures->bounds, bounds.x, bounds.y, bounds.z, bounds.w);
 }
 
-static void filter_texture(GLuint input, GLuint output) {
+static void draw_blur_pass(GLuint input, GLuint output) {
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, output, 0);
     glBindTexture(GL_TEXTURE_2D, input);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-static std::array<int, 3> box_widths(int sigma) {
+static std::array<int, 3> gaussian_box_widths(int sigma) {
     constexpr int passes = 3;
     // three integer box widths approximate the requested gaussian standard deviation.
     int lower = static_cast<int>(std::floor(std::sqrt((12.0 * sigma * sigma / passes) + 1.0)));
@@ -256,7 +256,7 @@ static std::array<int, 3> box_widths(int sigma) {
 }
 
 static GLuint blur_backdrop(int width, int height, int sigma, ImVec4 bounds) {
-    const std::array<int, 3> widths = box_widths(sigma);
+    const std::array<int, 3> widths = gaussian_box_widths(sigma);
     const int left = std::clamp(static_cast<int>(std::floor(bounds.x)) - 1, 0, width);
     const int right = std::clamp(static_cast<int>(std::ceil(bounds.z)) + 1, 0, width);
     const int bottom = std::clamp(static_cast<int>(std::floor(bounds.y)) - 1, 0, height);
@@ -265,7 +265,7 @@ static GLuint blur_backdrop(int width, int height, int sigma, ImVec4 bounds) {
     glScissor(left, bottom, right - left, top - bottom);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, textures->framebuffer);
     glDisable(GL_BLEND);
-    bind_filter(width, height, bounds);
+    bind_blur_program(width, height, bounds);
     glUniform1i(textures->mode, static_cast<GLint>(BlurPassMode::Filter));
     GLuint input = textures->source;
     GLuint output = textures->ping;
@@ -274,7 +274,7 @@ static GLuint blur_backdrop(int width, int height, int sigma, ImVec4 bounds) {
         glUniform2f(textures->direction, axis.x, axis.y);
         for (const int window : widths) {
             glUniform1i(textures->radius, window / 2);
-            filter_texture(input, output);
+            draw_blur_pass(input, output);
             std::swap(input, output);
         }
     }
@@ -301,10 +301,10 @@ static bool set_scissor(ImVec4 bounds) {
     return true;
 }
 
-static void render_blur(void*, const ImDrawList*, const ImDrawCmd* command, const void* payload) {
+static void render_backdrop_blur(void*, const ImDrawList*, const ImDrawCmd* command, const void* payload) {
     const auto* region = static_cast<const BlurRegion*>(payload);
 
-    if (region == nullptr || !select_textures()) {
+    if (region == nullptr || !select_blur_resources()) {
         return;
     }
 
@@ -317,7 +317,7 @@ static void render_blur(void*, const ImDrawList*, const ImDrawCmd* command, cons
     const int width = viewport[2];
     const int height = viewport[3];
 
-    if (width <= 0 || height <= 0 || !ensure_textures(width, height)) {
+    if (width <= 0 || height <= 0 || !prepare_blur_targets(width, height)) {
         return;
     }
 
@@ -446,7 +446,7 @@ static bool rasterize_shadow_mask(
     const ImDrawList& list, const ImDrawCmd& command, unsigned int index_count, const ShadowRaster& raster, EffectTexture* cached,
     std::size_t key
 ) {
-    if (!ensure_textures(raster.width, raster.height)) return false;
+    if (!prepare_blur_targets(raster.width, raster.height)) return false;
 
     GLint framebuffer = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
@@ -463,7 +463,7 @@ static bool rasterize_shadow_mask(
     replay_shadow_source(list, command, index_count, raster.bounds, raster.transform, raster.height);
 
     glBindSampler(0, 0);
-    bind_filter(raster.width, raster.height, raster.bounds);
+    bind_blur_program(raster.width, raster.height, raster.bounds);
     glUniform1i(textures->radius, raster.radius);
     if (raster.radius > 0) {
         set_scissor(raster.bounds);
@@ -472,12 +472,12 @@ static bool rasterize_shadow_mask(
         glUniform1f(textures->gaussian_falloff, 0.7213475f / (raster.sigma * raster.sigma));
         glUniform1i(textures->mode, static_cast<GLint>(BlurPassMode::ShadowFilter));
         glUniform2f(textures->direction, 1.0f, 0.0f);
-        filter_texture(textures->source, textures->ping);
+        draw_blur_pass(textures->source, textures->ping);
 
         // finish cached masks now so a cache hit needs only compositing
         if (cached != nullptr) {
             glUniform2f(textures->direction, 0.0f, 1.0f);
-            filter_texture(textures->ping, textures->source);
+            draw_blur_pass(textures->ping, textures->source);
         }
     }
 
@@ -497,7 +497,7 @@ static void render_drop_shadow(void*, const ImDrawList* list, const ImDrawCmd* c
     if (shadow.index_count == 0 || shadow.first_vertex == shadow.end_vertex) return;
 
     const ImDrawData* data = ImGui::GetDrawData();
-    if (data == nullptr || !select_textures()) return;
+    if (data == nullptr || !select_blur_resources()) return;
 
     const FramebufferTransform transform{data->DisplayPos, data->FramebufferScale};
     const int width = static_cast<int>(data->DisplaySize.x * transform.scale.x);
@@ -548,7 +548,7 @@ static void render_drop_shadow(void*, const ImDrawList* list, const ImDrawCmd* c
         const float mask_width = mask_bounds.z - mask_bounds.x;
         const float mask_height = mask_bounds.w - mask_bounds.y;
         glBindSampler(0, 0);
-        bind_filter(static_cast<int>(mask_width), static_cast<int>(mask_height), {0.0f, 0.0f, mask_width, mask_height});
+        bind_blur_program(static_cast<int>(mask_width), static_cast<int>(mask_height), {0.0f, 0.0f, mask_width, mask_height});
         glUniform1i(textures->radius, 0);
         composite_offset = {offset.x + mask_bounds.x, offset.y + mask_bounds.y};
         mask_texture = cached->texture;
@@ -568,11 +568,11 @@ static void render_drop_shadow(void*, const ImDrawList* list, const ImDrawCmd* c
 }
 
 static bool initialize_blur_effect(void*) {
-    return GLAD_GL_VERSION_3_3 && select_textures();
+    return GLAD_GL_VERSION_3_3 && select_blur_resources();
 }
 
 static void shutdown_blur_effect(void*) {
-    if (!select_textures()) {
+    if (!select_blur_resources()) {
         return;
     }
 
@@ -583,13 +583,13 @@ static void shutdown_blur_effect(void*) {
     if (textures->ping != 0) glDeleteTextures(1, &textures->ping);
     textures->shadow_masks.shutdown();
 
-    texture_sets.erase(ImGui::GetCurrentContext());
+    resources_by_context.erase(ImGui::GetCurrentContext());
     textures = nullptr;
 }
 
 void ui::register_opengl_blur(EffectRegistry& effects) {
     effects.register_effect<BlurRegion>(
-        EffectSlot::Blur, {render_blur, initialize_blur_effect, nullptr, shutdown_blur_effect, nullptr}
+        EffectSlot::Blur, {.render = render_backdrop_blur, .initialize = initialize_blur_effect, .shutdown = shutdown_blur_effect}
     );
-    effects.register_effect<DropShadowRegion>(EffectSlot::DropShadow, {render_drop_shadow});
+    effects.register_effect<DropShadowRegion>(EffectSlot::DropShadow, {.render = render_drop_shadow});
 }

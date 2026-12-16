@@ -18,17 +18,13 @@ namespace ui {
 
     class LayerContainer : public Container {
     public:
-        /// starts out of flow with top-left placement and grow/grow sizing. inline mode fills the parent's content area
-        /// and compensates for parent scrolling, keeping anchored children stationary in the parent's viewport.
-        /// window and popup modes create separate imgui windows and resolve unassigned size against the viewport work area.
-        /// defaults to InputMode::None, allowing input through empty areas. Blocker also occludes native controls behind
-        /// an active inline layer, while its descendants remain interactive. hiding or disabling the layer removes that barrier.
+        /// inline layers stay fixed during parent scrolling
+        /// window and popup modes use the viewport work area
         explicit LayerContainer(std::string id, LayerMode mode = LayerMode::Inline);
 
-        /// requests a native popup on the next draw.
+        /// opens the native popup on the next draw
         void open_popup();
 
-        /// closes a native popup on the next draw.
         void close_popup();
 
         /// returns whether imgui still has this popup open after processing the last frame.

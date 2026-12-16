@@ -97,7 +97,7 @@ bool LayerContainer::paint_inline() {
 bool LayerContainer::paint_window() {
     ImGuiWindowFlags flags = window_flags();
 
-    // allow the first begin call to raise the window. later frames keep its existing stacking order.
+    // preserve stacking order after the first Begin call
     if (!m_window_initialized) {
         flags &= ~ImGuiWindowFlags_NoBringToFrontOnFocus;
     }
@@ -155,16 +155,14 @@ bool LayerContainer::paint_popup() {
 }
 
 void LayerContainer::prepare_window(ImVec2 position, ImVec2 size, ImGuiWindowFlags flags, bool popup) {
-    // set movable windows' position and resizable windows' size only on first use.
+    // preserve the saved placement of movable or resizable windows
     ImGui::SetNextWindowPos(position, (flags & ImGuiWindowFlags_NoMove) ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(size, (flags & ImGuiWindowFlags_NoResize) ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
 
-    // native window resizing bypasses container allocation. give imgui the same resolved limits before Begin
-    // so user dragging and saved window sizes cannot escape the node's configured range.
+    // apply the node's size limits to native resizing before Begin
     const ImVec2 content =
         layout().parent_content_rect().valid() ? layout().parent_content_rect().size() : viewport_work_area().size();
-    const BoxInsets margin = layout_margin();
-    const ImVec2 available = {std::max(0.0F, content.x - margin.horizontal()), std::max(0.0F, content.y - margin.vertical())};
+    const ImVec2 available = layout_margin().inset_size(content);
 
     ImGui::SetNextWindowSizeConstraints(
         layout().constrain_size({}, available),
@@ -177,7 +175,7 @@ void LayerContainer::prepare_window(ImVec2 position, ImVec2 size, ImGuiWindowFla
     );
     ImGui::PushStyleVar(popup ? ImGuiStyleVar_PopupBorderSize : ImGuiStyleVar_WindowBorderSize, 0.0F);
 
-    // imgui applies its style minimum after size constraints. use the node's configured minimum instead.
+    // let the node's minimum override ImGui's style minimum
     ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2{});
     ImGui::PushStyleColor(popup ? ImGuiCol_PopupBg : ImGuiCol_WindowBg, ImVec4{});
 }
@@ -189,7 +187,7 @@ void LayerContainer::paint_window_contents() {
     assign_size(window_rect.size());
     set_layout_rect(window_rect);
 
-    // top-level windows escape their owner's clip. paint the frame before clipping descendants to its inner curve.
+    // paint the top-level frame before applying its rounded clip to descendants
     const Painter paint = painter();
     const Rect viewport = viewport_work_area();
     paint.push_clip(paint.to_logical(viewport), 0.0f, false);

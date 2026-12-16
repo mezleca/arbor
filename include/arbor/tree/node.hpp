@@ -43,7 +43,6 @@ namespace ui {
 
     class Node {
     public:
-        /// creates a detached node. parent is assigned only after construction, when another node takes ownership with add.
         explicit Node(std::string id = {});
         Node(const Node&) = delete;
         virtual ~Node();
@@ -54,8 +53,7 @@ namespace ui {
             return add(std::make_unique<T>(std::forward<Args>(args)...));
         }
 
-        /// transfers ownership of a non-null child and connects its subtree to this parent. applies the theme when this
-        /// parent belongs to a surface.
+        /// applies the theme if the parent belongs to a surface
         Node& add(std::unique_ptr<Node> child);
 
         template <typename T>
@@ -79,7 +77,7 @@ namespace ui {
         /// immediately transfers ownership of a direct child. use remove() from tree callbacks.
         std::unique_ptr<Node> detach(Node& child);
 
-        /// defers child destruction until update, as remove() does for one child.
+        /// defers destruction until the next update
         void clear();
 
         void set_input_router(InputRouter* router);
@@ -160,11 +158,8 @@ namespace ui {
             return m_subtree_input_state;
         }
 
-        /// configures this node's persistent input behavior. a valid area is local to the node's visual rectangle
-        /// and replaces hit_rect(). an empty area uses hit_rect().
-        /// target receives pointer events without blocking underlying nodes. none leaves only descendant hit regions.
-        /// blocker excludes unrelated branches behind this node within its hit area. descendants remain eligible.
-        /// registering a target does not give it keyboard focus. use input_router().set_focus() for that.
+        /// a valid area overrides hit_rect() in coordinates local to the node's visual rectangle
+        /// pointer targeting does not set keyboard focus
         Node& set_input_mode(InputMode mode, Rect area = {});
 
         InputMode input_mode() const {
@@ -184,19 +179,13 @@ namespace ui {
         /// measures preferred outer content using an already resolved allocation. does not change the allocation.
         virtual ImVec2 measure_size(ImVec2 allocation) const;
 
-        /// sets {width, height} using independent px(), percent(), fit() or grow() rules. preserves placement and in_flow.
-        /// styled nodes write the request to every style state. invalidates measurements so the next layout pass resolves it.
-        /// layout().size() is the outer allocation, while layout().size_spec() retains these rules.
+        /// preserves placement and flow participation
         Node& set_size(LayoutSize size);
 
-        /// grows between {minimum width, minimum height} and {maximum width, maximum height}, using px() or percent().
-        /// equivalent to set_size({{min.width, max.width}, {min.height, max.height}}). existing placement is preserved.
+        /// requests grow sizing bounded by the given minimum and maximum
         Node& set_size(LayoutBounds minimum, LayoutBounds maximum);
 
-        /// replaces the entire config, including fields omitted by the caller. an omitted size becomes grow/grow,
-        /// and omitted in_flow becomes true, even if an earlier set_size or set_anchor requested something else.
-        /// styled nodes write config.size to every style state. size or flow changes invalidate measurements.
-        /// placement-only changes retain the measured size.
+        /// resets omitted fields to their defaults
         Node& set_layout(LayoutConfig config);
 
         /// equivalent to set_anchor(anchor, anchor). preserves the requested size and existing placement offset.
@@ -204,9 +193,7 @@ namespace ui {
             return set_anchor(anchor, anchor);
         }
 
-        /// aligns origin on this node with anchor in its parent's content box, then applies the existing offset.
-        /// sets in_flow=false without replacing the size request. the node reserves no stack space and cannot enlarge
-        /// a fit-sized parent, so it may overlap flowing siblings. its own children keep their existing flow rules.
+        /// aligns this node's origin to the parent's content anchor and removes the node from flow
         Node& set_anchor(ImVec2 anchor, ImVec2 origin);
 
         /// invalidates this node and its size-dependent ancestors.
@@ -237,10 +224,8 @@ namespace ui {
         virtual void mouse_move_event(UiEvent&) {}
         virtual void wheel_event(UiEvent&) {}
 
-        /// returns the screen-space area used to select this node for pointer events. defaults to visual_rect.
-        /// called after drawing when input mode is target or blocker and no explicit input area was supplied.
-        /// the router clips the result to the current imgui clip. an invalid rectangle registers no target or blocker.
-        /// override to restrict input to a child control or extend it to resize handles without changing layout bounds.
+        /// overrides the screen-space hit area when no input area was set
+        /// an invalid rectangle disables registration
         virtual Rect hit_rect(Rect visual_rect) const {
             return visual_rect;
         }
@@ -249,23 +234,13 @@ namespace ui {
             return m_input_mode != InputMode::None;
         }
 
-        /// returns true for direct children that own input. deeper containers decide their own pass-through window.
-        bool has_direct_input_child() const {
-            for (const auto& child : m_children) {
-                if (child->m_visible && child->m_input_enabled && child->enabled() && !child->m_removal_pending &&
-                    child->has_input_mode()) {
-                    return true;
-                }
-            }
-            return false;
-        }
+        bool has_direct_input_child() const;
 
         virtual void input_state_changed() {}
         virtual void disabled_changed() {}
 
         bool has_parent_size() const;
 
-        /// routes a size request to the storage that owns it. plain nodes keep it in the layout, styled nodes in styles.
         virtual void request_size(LayoutSize size);
 
         void apply_size_spec(LayoutSize size);
@@ -279,7 +254,6 @@ namespace ui {
 
         void set_visual_rect(Rect rect);
 
-        /// updates layout and visual bounds together. paint may refine visual bounds afterward.
         void set_layout_rect(Rect rect);
 
         /// assigns an already resolved outer size and placement. custom allocations must apply constrain_size() first.
@@ -294,14 +268,13 @@ namespace ui {
 
         virtual void apply_theme_defaults(const Theme&) {}
 
-        /// computes intrinsic size after children are measured. parent allocation is resolved separately before paint.
+        /// runs after measuring children and before resolving the parent allocation
         virtual void on_measure();
 
         /// runs before each paint. resolves size from available content space when the parent has not assigned it.
         virtual void on_layout();
 
-        /// paints this node and opens its child scope.
-        /// returns false to skip children and post-paint hooks.
+        /// return false to skip children and post-paint hooks
         virtual bool paint();
 
         /// runs after layout and before paint, even when paint skips the subtree.
@@ -334,7 +307,6 @@ namespace ui {
         bool has_draw_context() const;
         void refresh_input_state();
         void refresh_disabled_state();
-        std::unique_ptr<Node> detach_child(size_t index);
         void capture_parent_content();
         void draw_impl(bool at_cursor);
         void prepare_layout(bool at_cursor);

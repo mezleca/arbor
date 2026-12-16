@@ -97,7 +97,7 @@ PushState ComputedStyle::push(float opacity, ImFont* effective_font, float effec
 }
 
 void ComputedStyle::pop(PushState state) {
-    // unchanged values were never pushed. restore only the entries recorded by this style pass.
+    // restore only the values pushed by this style pass
     ImGui::PopStyleColor(state.colors);
     ImGui::PopStyleVar(state.variables);
     if (state.font_pushed) ImGui::PopFont();

@@ -10,27 +10,25 @@
 namespace ui {
     class VirtualLayout : public Container {
     public:
-        /// returns the direct child representing a source index. the provider may be called again for the same index,
-        /// so retain and return the same node when its state should persist. the node must remain alive through the draw.
+        /// return a direct child that stays alive through drawing
+        /// reuse it across calls to preserve its state
         using ItemProvider = std::function<Node&(size_t)>;
 
         explicit VirtualLayout(std::string id, float item_height);
 
-        /// sets the source count. a supplied provider replaces the previous one, and a nonzero count requires a provider.
+        /// a nonzero count requires an existing or supplied provider
         VirtualLayout& set_items(size_t count, ItemProvider provider = {});
         VirtualLayout& set_item_height(float height);
         VirtualLayout& set_spacing(float spacing) override;
 
-        /// requests up to count extra rows on each side of the visible range, clipped to the source bounds.
-        /// these rows are requested from the provider before they enter the viewport.
+        /// requests extra rows on both sides of the visible range
         VirtualLayout& set_overscan(size_t count) {
             m_overscan = count;
             return *this;
         }
 
-        /// adds nonnegative pixels to this row's normal height. zero removes the extra extent.
-        /// later row positions and the total scroll extent include this offset.
-        /// throws for an index outside the source range, or a negative or nonfinite offset.
+        /// zero clears the extra height
+        /// throws for an invalid index or a negative or nonfinite offset
         VirtualLayout& set_extra_offset(size_t index, float offset);
         float extra_offset(size_t index) const;
         VirtualLayout& clear_extra_offsets();

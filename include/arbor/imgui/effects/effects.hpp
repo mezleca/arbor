@@ -9,6 +9,7 @@
 
 struct ImDrawList;
 struct ImDrawCmd;
+struct registeredEffect;
 
 namespace ui {
     using EffectInitialize = bool (*)(void* user_data);
@@ -35,7 +36,7 @@ namespace ui {
         template <typename Command>
         bool submit(ImDrawList& draw_list, const Command& command) const;
 
-        /// allows filling in information recorded during painting before the draw list is rendered.
+        /// edit the returned command before rendering and discard the pointer before the next frame
         template <typename Command>
         Command* submit_editable(ImDrawList& draw_list, const Command& command) const;
 
@@ -49,23 +50,17 @@ namespace ui {
     };
 
     struct EffectDefinition {
-        /// renders one copied command at its original draw-list position.
         EffectRender render = nullptr;
-
-        /// creates backend resources after the imgui context is ready.
         EffectInitialize initialize = nullptr;
-
-        /// selects or resets per-frame backend state before node drawing.
         EffectFrame begin_frame = nullptr;
-
-        /// releases backend resources before the imgui context is destroyed.
         EffectShutdown shutdown = nullptr;
         void* user_data = nullptr;
     };
 
     class EffectRegistry {
     public:
-        EffectRegistry() = default;
+        EffectRegistry();
+        ~EffectRegistry();
 
         EffectRegistry(const EffectRegistry&) = delete;
         EffectRegistry& operator=(const EffectRegistry&) = delete;
@@ -96,26 +91,10 @@ namespace ui {
     private:
         friend class EffectPass;
 
-        struct QueuedCommand {
-            EffectRender render = nullptr;
-            void* user_data = nullptr;
-            const void* command = nullptr;
-        };
-
-        struct Entry {
-            EffectDefinition definition{};
-            std::size_t command_size = 0;
-            std::size_t command_alignment = 0;
-            uint32_t id = 0;
-            bool initialized = false;
-        };
-
         EffectPass register_effect(EffectDefinition definition, std::size_t command_size, std::size_t command_alignment);
-        void* submit(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const;
-        static void render_command(const ImDrawList* draw_list, const ImDrawCmd* draw_command);
-        const Entry* find(uint32_t id) const;
+        void* enqueue_command(ImDrawList& draw_list, uint32_t id, const void* command, std::size_t size) const;
 
-        std::vector<Entry> m_entries;
+        std::vector<registeredEffect> m_entries;
         mutable std::pmr::unsynchronized_pool_resource m_command_pool{
             {.max_blocks_per_chunk = 1, .largest_required_pool_block = 1024 * 1024}
         };
@@ -133,8 +112,9 @@ namespace ui {
     template <typename Command>
     Command* EffectPass::submit_editable(ImDrawList& draw_list, const Command& command) const {
         static_assert(std::is_trivially_copyable_v<Command>);
-        return m_registry != nullptr ? static_cast<Command*>(m_registry->submit(draw_list, m_id, &command, sizeof(Command)))
-                                     : nullptr;
+        if (m_registry == nullptr) return nullptr;
+
+        return static_cast<Command*>(m_registry->enqueue_command(draw_list, m_id, &command, sizeof(Command)));
     }
 
 } // namespace ui

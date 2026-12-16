@@ -63,8 +63,7 @@ void ButtonWidget::mouse_press_event(UiEvent& event) {
 
 void ButtonWidget::key_press_event(UiEvent& event) {
     if (event.target == this && input_state().focused && (event.key == ImGuiKey_Enter || event.key == ImGuiKey_Space)) {
-        event.stop_propagation();
-        event.block_native_input();
+        event.stop_propagation_and_block_native_input();
         click_event(event);
     }
 }

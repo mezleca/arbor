@@ -5,16 +5,13 @@
 #include <algorithm>
 #include <cmath>
 #include <imgui_internal.h>
+#include <span>
 #include <utility>
 
 using namespace ui;
 
 static bool is_flow_child(const Node& child) {
     return !child.removal_pending() && child.visible() && child.layout().in_flow();
-}
-
-static ImVec2 stack_available_size(BoxInsets margin, ImVec2 content_size) {
-    return {std::max(0.0F, content_size.x - margin.horizontal()), std::max(0.0F, content_size.y - margin.vertical())};
 }
 
 Container::Container(std::string id, std::string_view type_name)
@@ -138,7 +135,7 @@ void Container::measure_item(LayoutItem& item, ImVec2 available) {
 }
 
 ImVec2 Container::measure_children(ImVec2 content_size, bool intrinsic) const {
-    // measurement queries overwrite the scratch buffers used by the last arrangement
+    // invalidate the arrangement before reusing its scratch buffers for measurement
     m_children_cache_valid = false;
 
     const float spacing = m_spacing * dpi_scale();
@@ -147,21 +144,21 @@ ImVec2 Container::measure_children(ImVec2 content_size, bool intrinsic) const {
     const float unbounded = std::numeric_limits<float>::infinity();
     const bool constrained = std::isfinite(content_size.x) || std::isfinite(content_size.y);
 
-    // border inset arithmetic can leave an exactly fitting line a few float ulps short.
+    // allow for rounding from border inset arithmetic
     const float tolerance = 4.0F * std::numeric_limits<float>::epsilon() * std::abs(content_size[main]);
 
     m_layout_items.clear();
     m_layout_lines.clear();
     LayoutLine line;
 
-    // collect using hypothetical sizes. grow reserves its minimum until the line is complete.
+    // collect items using minimum extents for grow tracks
     for (const auto& child : children()) {
         if (!is_flow_child(*child)) continue;
 
         const LayoutSize& request = child->layout().size_spec();
         const LayoutAxis& axis = main == 0 ? request.width : request.height;
         const BoxInsets margin = child->layout_margin();
-        const ImVec2 available = stack_available_size(margin, content_size);
+        const ImVec2 available = margin.inset_size(content_size);
 
         LayoutItem item{
             .node = child.get(),
@@ -182,6 +179,7 @@ ImVec2 Container::measure_children(ImVec2 content_size, bool intrinsic) const {
         const float extent = item.size[main] + margin.axis(main == 0);
         const float gap = line.count > 0 ? spacing : 0.0f;
         const float required = line.main_size + gap + extent;
+        // break before the next item would overflow a nonempty wrapped line
         if (m_wrap != StackWrap::NoWrap && line.count > 0 && required - content_size[main] > tolerance) {
             m_layout_lines.push_back(line);
             line = {.first = m_layout_items.size()};
@@ -207,16 +205,16 @@ ImVec2 Container::measure_children(ImVec2 content_size, bool intrinsic) const {
 void Container::resolve_line(LayoutLine& line, ImVec2 available, bool intrinsic) const {
     const int main = m_direction == StackDirection::Horizontal ? 0 : 1;
     const int cross = 1 - main;
+    const auto items = std::span(m_layout_items).subspan(line.first, line.count);
     float remaining = std::max(0.0F, available[main] - line.main_size);
     float grow_weight = line.grow_weight;
 
-    // reaching a maximum removes that item from later shares. an uncapped pass consumes the remainder.
+    // redistribute space after items reach their maximum
     while (remaining > 0.0F && grow_weight > 0.0F) {
         const float previous_weight = grow_weight;
         const float share = remaining / grow_weight;
 
-        for (size_t index = line.first; index < line.first + line.count; ++index) {
-            auto& item = m_layout_items[index];
+        for (auto& item : items) {
             if (item.weight == 0.0F) {
                 continue;
             }
@@ -224,8 +222,9 @@ void Container::resolve_line(LayoutLine& line, ImVec2 available, bool intrinsic)
             const float old_extent = item.size[main];
             const float extent = std::min(item.maximum, old_extent + (share * item.weight));
 
-            remaining -= extent - old_extent;
-            line.main_size += extent - old_extent;
+            const float growth = extent - old_extent;
+            remaining -= growth;
+            line.main_size += growth;
             item.size[main] = extent;
 
             if (extent == item.maximum) {
@@ -239,20 +238,18 @@ void Container::resolve_line(LayoutLine& line, ImVec2 available, bool intrinsic)
         }
     }
 
-    // final main allocations determine width-dependent content. keep natural extents separate from stretch sizes.
+    // remeasure wrapping content at its final main allocation
     const LayoutSize& own = layout().size_spec();
     const LayoutAxis& own_cross = cross == 0 ? own.width : own.height;
     float preferred_main = m_spacing * dpi_scale() * static_cast<float>(line.count - 1);
-    for (size_t index = line.first; index < line.first + line.count; ++index) {
-        auto& item = m_layout_items[index];
+    for (auto& item : items) {
         const LayoutSize& request = item.node->layout().size_spec();
         const LayoutAxis& axis = main == 0 ? request.width : request.height;
         const LayoutAxis& cross_axis = cross == 0 ? request.width : request.height;
 
         if (axis.mode == LayoutSizeMode::Grow && line.grow_weight > 0.0F) {
-            const ImVec2 child_available = stack_available_size(item.margin, available);
             const float assigned = item.size[main];
-            measure_item(item, child_available);
+            measure_item(item, item.margin.inset_size(available));
             item.size[main] = assigned;
         }
 
@@ -263,7 +260,7 @@ void Container::resolve_line(LayoutLine& line, ImVec2 available, bool intrinsic)
         preferred_main += item.preferred[main] + item.margin.axis(main == 0);
     }
 
-    // intrinsic measurement ignores unresolved percentages and grow allocations on a single line.
+    // use preferred extents for intrinsic single-line measurement
     if (intrinsic && m_wrap == StackWrap::NoWrap) line.main_size = preferred_main;
 }
 
@@ -284,8 +281,9 @@ void Container::arrange_children(ImVec2 content_size) {
     const ImVec2 measured = m_children_result;
     if (m_layout_lines.empty()) return;
 
-    // align-content: stretch divides spare cross space between lines, including a single wrapped line.
+    // divide spare cross space between wrapped lines
     const bool wrapping = m_wrap != StackWrap::NoWrap;
+    const bool reverse = m_wrap == StackWrap::WrapReverse;
     const float extra = std::max(0.0F, content_size[cross] - measured[cross]) / static_cast<float>(m_layout_lines.size());
     float cross_cursor = 0.0F;
 
@@ -293,24 +291,27 @@ void Container::arrange_children(ImVec2 content_size) {
         const float cross_size = wrapping ? line.cross_size + extra : content_size[cross];
         float cursor = (content_size[main] - line.main_size) * m_content_alignment[main];
 
-        for (size_t index = line.first; index < line.first + line.count; ++index) {
-            auto& item = m_layout_items[index];
-            const LayoutSize& request = item.node->layout().size_spec();
+        for (auto& item : std::span(m_layout_items).subspan(line.first, line.count)) {
+            const NodeLayout& child_layout = item.node->layout();
+            const LayoutSize& request = child_layout.size_spec();
             const LayoutAxis& cross_axis = cross == 0 ? request.width : request.height;
             if (cross_axis.mode == LayoutSizeMode::Grow) {
-                const ImVec2 available = stack_available_size(item.margin, content_size);
-                item.size[cross] = std::max(0.0F, cross_size - item.margin.axis(cross == 0));
-                item.size[cross] = item.node->layout().constrain_size(item.size, available)[cross];
+                const float cross_margin = item.margin.axis(cross == 0);
+                const float available = std::max(0.0f, content_size[cross] - cross_margin);
+                const float extent = std::max(0.0f, cross_size - cross_margin);
+                item.size[cross] = cross_axis.constrain(
+                    extent, available, child_layout.box_insets().axis(cross == 0), child_layout.box_sizing()
+                );
             }
 
             ImVec2 offset{item.margin.left, item.margin.top};
-            if (m_wrap == StackWrap::WrapReverse) {
+            if (reverse) {
                 offset[cross] = cross == 0 ? item.margin.right : item.margin.bottom;
             }
             offset[main] += cursor;
             offset[cross] +=
                 cross_cursor + ((cross_size - item.size[cross] - item.margin.axis(cross == 0)) * m_content_alignment[cross]);
-            if (m_wrap == StackWrap::WrapReverse) {
+            if (reverse) {
                 offset[cross] = content_size[cross] - offset[cross] - item.size[cross];
             }
 
@@ -328,9 +329,9 @@ ImVec2 Container::child_window_size() const {
 ImGuiWindowFlags Container::child_window_flags() const {
     ImGuiWindowFlags flags = constants::WIDGET_WINDOW_FLAGS;
 
-    // keep the parent pass-through until this container owns input or scrolling.
-    if (!has_input_mode() && !has_direct_input_child() && !m_scroll.enabled() &&
-        (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_NoMouseInputs) != 0) {
+    // inherit pointer pass-through only when neither the container nor a direct child needs input
+    if (!has_input_mode() && !m_scroll.enabled() &&
+        (ImGui::GetCurrentWindowRead()->Flags & ImGuiWindowFlags_NoMouseInputs) != 0 && !has_direct_input_child()) {
         flags |= ImGuiWindowFlags_NoMouseInputs;
     }
 
@@ -368,7 +369,7 @@ void Container::draw_children() {
         const ImVec2 origin = placement.origin;
         placement.offset.x += (margin.left * (1.0F - origin.x)) - (margin.right * origin.x);
         placement.offset.y += (margin.top * (1.0F - origin.y)) - (margin.bottom * origin.y);
-        const ImVec2 child_available = stack_available_size(margin, available);
+        const ImVec2 child_available = margin.inset_size(available);
         const ImVec2 size = child->resolve_size(child_available);
         arrange_child(*child, size, placement);
         child->draw();
