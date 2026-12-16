@@ -8,7 +8,7 @@
 
 namespace ui {
     class Node;
-    class Debugger;
+    class Inspector;
     struct InputState;
 
     inline constexpr std::size_t POINTER_BUTTON_COUNT = 3;
@@ -81,7 +81,7 @@ namespace ui {
 
     private:
         friend class Node;
-        friend class Debugger;
+        friend class Inspector;
 
         struct PressedPointer {
             std::vector<Node*> targets;
@@ -92,8 +92,8 @@ namespace ui {
             bool native_input_blocked = false;
         };
 
-        void set_debug_inspect_mode(bool enabled);
-        void set_debug_pointer_blocked(bool blocked);
+        void set_inspector_pick_mode(bool enabled);
+        void set_inspector_pointer_blocked(bool blocked);
 
         void clear_input_state(Node& subtree);
 
@@ -128,8 +128,8 @@ namespace ui {
         HitTestIndex::Route m_hover_route;
         InputCallback m_on_event;
         Node* m_focused_node = nullptr;
-        bool m_debug_inspect_mode = false;
-        bool m_debug_pointer_blocked = false;
+        bool m_inspector_pick_mode = false;
+        bool m_inspector_pointer_blocked = false;
         Node* m_pointer_capture = nullptr;
         std::vector<Node*> m_hovered_nodes;
         Node* m_active_node = nullptr;

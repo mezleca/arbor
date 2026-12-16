@@ -164,13 +164,12 @@ static ::Color raylib_color(ImVec4 color) {
     };
 }
 
-static void
-dispatch_pointer(Surface& surface, EventType type, ImVec2 position, PointerButton button, bool& native_input_blocked) {
+static bool dispatch_pointer(Surface& surface, EventType type, ImVec2 position, PointerButton button) {
     UiEvent event = UiEvent::make(type);
     event.position = position;
     event.button = button;
     surface.dispatch(event);
-    native_input_blocked |= event.native_input_blocked;
+    return event.native_input_blocked;
 }
 
 bool RaylibBackend::initialize() {
@@ -230,7 +229,6 @@ std::optional<double> RaylibBackend::render(ImDrawData* draw_data, bool profile_
     ImGui_ImplOpenGL3_RenderDrawData(draw_data);
     m_gpu_timer.end();
     apply_mouse_cursor();
-    // swap buffers and poll input once per frame through EndDrawing
     EndDrawing();
     return gpu_ms;
 }
@@ -262,15 +260,13 @@ void RaylibBackend::process_events(Surface& surface) {
 
     ImGuiIO& io = ImGui::GetIO();
 
-    bool native_input_blocked = false;
     bool pointer_move_blocked = false;
-    // redispatch pointer motion when coordinates change or debugger inspection needs a new target.
-    if (surface.debugger_blocks_pointer_input() || !m_has_pointer_position || mouse_position.x != m_pointer_position.x ||
-        mouse_position.y != m_pointer_position.y) {
-        dispatch_pointer(surface, EventType::PointerMove, input_position, PointerButton::None, pointer_move_blocked);
-        native_input_blocked |= pointer_move_blocked;
-        m_pointer_position = mouse_position;
-        m_has_pointer_position = true;
+
+    // refresh the pick position even when the pointer is stationary
+    if (surface.inspector_blocks_pointer_input() || !m_pointer_position || input_position.x != m_pointer_position->x ||
+        input_position.y != m_pointer_position->y) {
+        pointer_move_blocked = dispatch_pointer(surface, EventType::PointerMove, input_position, PointerButton::None);
+        m_pointer_position = input_position;
     }
 
     const bool native_drag_active = ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
@@ -286,19 +282,20 @@ void RaylibBackend::process_events(Surface& surface) {
         std::pair{MOUSE_BUTTON_MIDDLE, PointerButton::Middle},
     };
 
+    bool native_input_blocked = pointer_move_blocked;
     for (std::size_t index = 0; index < mouse_buttons.size(); ++index) {
         const auto [raylib_button, core_button] = mouse_buttons[index];
 
         if (IsMouseButtonPressed(raylib_button)) {
-            dispatch_pointer(surface, EventType::PointerDown, mouse_position, core_button, native_input_blocked);
+            native_input_blocked |= dispatch_pointer(surface, EventType::PointerDown, mouse_position, core_button);
         }
 
         const bool released = IsMouseButtonReleased(raylib_button);
         if (released) {
-            dispatch_pointer(surface, EventType::PointerUp, mouse_position, core_button, native_input_blocked);
+            native_input_blocked |= dispatch_pointer(surface, EventType::PointerUp, mouse_position, core_button);
         }
 
-        // a release clears an active native imgui item even when the retained input layer consumes the pointer event.
+        // forward blocked releases to clear active ImGui items
         if (!native_input_blocked || released) io.AddMouseButtonEvent(static_cast<int>(index), IsMouseButtonDown(raylib_button));
     }
 

@@ -47,7 +47,7 @@ int main() {
         Surface surface(
             runtime, {
                          .backend = std::make_unique<SdlBackend>(window, context),
-                         .enable_debugger = true,
+                         .enable_inspector = true,
                      }
         );
 

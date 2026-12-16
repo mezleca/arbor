@@ -107,60 +107,64 @@ static DemoChromaticState demo_chromatic_state;
 
 static Theme make_demo_theme(std::string_view variant) {
     Theme theme{};
+    theme.metrics.item_spacing.y = 5.0f;
 
     if (variant == "pastel") {
         theme.controls.rounding = 10.0F;
         theme.controls.border_thickness = 1.0F;
         theme.controls.thumb_size = 14.0F;
         theme.accent_color = rgb(226, 180, 189);
-        theme.accent_hover_color = rgb(214, 153, 165);
+        theme.accent_hover_color = rgb(207, 145, 163);
         theme.background_color = rgb(255, 245, 245);
         theme.background_secondary_color = rgb(255, 250, 250);
         theme.background_tertiary_color = rgb(247, 214, 208);
-        theme.scrollbar.background_color = rgba(226.0F / 255.0F, 180.0F / 255.0F, 189.0F / 255.0F, 0.55F);
+        theme.scrollbar.grab_color = rgb(155, 105, 119);
+        theme.scrollbar.grab_hovered_color = rgb(128, 54, 78);
+        theme.scrollbar.grab_active_color = theme.scrollbar.grab_hovered_color;
         theme.header_background_color = rgb(247, 214, 208);
-        theme.text_color = rgb(74, 74, 74);
-        theme.text_secondary_color = rgb(106, 87, 90);
-        theme.border_color = rgb(226, 180, 189);
-        theme.header_border_color = rgba(214.0F / 255.0F, 153.0F / 255.0F, 165.0F / 255.0F, 0.55F);
-        theme.button_active_color = rgba(226.0F / 255.0F, 180.0F / 255.0F, 189.0F / 255.0F, 0.35F);
-        theme.controls.background_color = rgb(255, 245, 245);
-        theme.controls.hover_color = rgb(247, 214, 208);
-        theme.controls.active_color = rgba(226.0F / 255.0F, 180.0F / 255.0F, 189.0F / 255.0F, 0.35F);
-        theme.controls.border_color = rgb(226, 180, 189);
+        theme.text_color = rgb(54, 37, 43);
+        theme.text_secondary_color = rgb(102, 72, 81);
+        theme.border_color = rgb(177, 129, 141);
+        theme.header_border_color = theme.border_color;
+        theme.button_active_color = theme.accent_color;
+        theme.controls.background_color = theme.background_color;
+        theme.controls.hover_color = theme.header_background_color;
+        theme.controls.active_color = theme.accent_color;
+        theme.controls.border_color = theme.border_color;
+        theme.controls.mark_color = theme.scrollbar.grab_hovered_color;
         theme.metrics.popup_rounding = 10.0F;
         theme.metrics.tab_rounding = 8.0F;
-        theme.metrics.item_spacing = {12.0F, 10.0F};
     } else if (variant == "material") {
-        theme.controls.rounding = 12.0F;
-        theme.controls.border_thickness = 1.0F;
-        theme.controls.thumb_size = 16.0F;
-        theme.accent_color = rgb(0.82F, 0.74F, 1.0F);
-        theme.accent_hover_color = rgb(0.91F, 0.87F, 0.97F);
-        theme.background_color = rgb(0.078F, 0.071F, 0.094F);
-        theme.background_secondary_color = rgb(0.129F, 0.122F, 0.149F);
-        theme.background_tertiary_color = rgb(0.059F, 0.051F, 0.075F);
-        theme.scrollbar.background_color = rgb(0.059F, 0.051F, 0.075F);
-        theme.header_background_color = rgb(0.169F, 0.161F, 0.188F);
-        theme.text_color = rgb(0.902F, 0.878F, 0.914F);
-        theme.text_secondary_color = rgb(0.792F, 0.769F, 0.816F);
-        theme.border_color = rgb(0.286F, 0.271F, 0.31F);
-        theme.header_border_color = rgba(0.475F, 0.455F, 0.494F, 0.35F);
-        theme.button_active_color = rgba(0.82F, 0.74F, 1.0F, 0.28F);
-        theme.controls.background_color = rgb(0.129F, 0.122F, 0.149F);
-        theme.controls.hover_color = rgb(0.212F, 0.196F, 0.239F);
-        theme.controls.active_color = rgba(0.82F, 0.74F, 1.0F, 0.24F);
-        theme.controls.border_color = rgb(0.475F, 0.455F, 0.494F);
-        theme.metrics.window_rounding = 4.0F;
-        theme.metrics.child_rounding = 4.0F;
-        theme.metrics.popup_rounding = 12.0F;
-        theme.metrics.tab_rounding = 8.0F;
-        theme.metrics.frame_padding = {14.0F, 10.0F};
-        theme.metrics.item_spacing = {12.0F, 12.0F};
-        theme.metrics.item_inner_spacing = {8.0F, 8.0F};
+        theme.accent_color = rgb(208, 188, 255);
+        theme.accent_hover_color = rgb(232, 222, 248);
+        theme.background_color = rgb(20, 18, 24);
+        theme.background_secondary_color = rgb(33, 31, 38);
+        theme.background_tertiary_color = rgb(43, 41, 48);
+        theme.header_background_color = rgb(74, 55, 100);
+        theme.text_color = rgb(230, 224, 233);
+        theme.text_secondary_color = rgb(202, 196, 208);
+        theme.border_color = rgb(73, 69, 79);
+        theme.header_border_color = theme.border_color;
+        theme.button_active_color = rgb(98, 75, 130);
+        theme.scrollbar.grab_color = rgb(147, 143, 153);
+        theme.scrollbar.grab_hovered_color = theme.text_secondary_color;
+        theme.scrollbar.grab_active_color = theme.accent_color;
+        theme.controls.font_size = 16.0f;
+        theme.controls.rounding = 20.0f;
+        theme.controls.border_thickness = 0.0f;
+        theme.controls.thumb_size = 16.0f;
+        theme.controls.background_color = rgb(54, 52, 59);
+        theme.controls.hover_color = rgb(73, 69, 79);
+        theme.controls.active_color = theme.button_active_color;
+        theme.controls.border_color = rgb(147, 143, 153);
+        theme.controls.mark_color = theme.accent_color;
+        theme.metrics.window_rounding = 12.0f;
+        theme.metrics.child_rounding = 12.0f;
+        theme.metrics.popup_rounding = 20.0f;
+        theme.metrics.tab_rounding = 16.0f;
+        theme.metrics.frame_padding = {12.0f, 6.0f};
     }
 
-    theme.controls.mark_color = theme.accent_color;
     return theme;
 }
 
@@ -191,7 +195,7 @@ protected:
         const Color* background = &theme.background_color;
         if (m_tone == DemoPanelTone::Secondary) background = &theme.background_secondary_color;
         if (m_tone == DemoPanelTone::Tertiary) background = &theme.background_tertiary_color;
-        if (m_tone == DemoPanelTone::ACCENT) background = &theme.accent_color;
+        if (m_tone == DemoPanelTone::ACCENT) background = &theme.header_background_color;
 
         style().padding(BoxInsets{m_padding.x, m_padding.y})
             .background_color(*background)
@@ -551,40 +555,52 @@ class DemoTabs final : public Container {
 public:
     DemoTabs() : Container("demo-tabs") {
         set_size({grow(), grow()});
+        m_tabs = &add<Container>("demo-tab-bar", StackDirection::Horizontal);
+        m_tabs->set_size({grow(), fit()});
+        m_tabs->set_spacing(4.0f);
+        m_tabs->style().border_radius(4.0f).padding({3.0f, 2.0f});
     }
 
     Container& add_page(std::string label) {
+        auto& button = m_tabs->add<ButtonWidget>(label, LayoutSize{grow(), fit()});
+        button.set_id(label + " tab");
+        button.set_text_overflow(TextOverflow::Ellipsis);
+        button.style().background_color(rgba(0, 0, 0, 0)).border_thickness(0.0f);
+        button.set_highlight_color(std::nullopt);
         auto& page = add<Container>(std::move(label));
         page.set_size({grow(), grow()});
         page.set_spacing(2.0f);
         page.style().padding({16.0F, 12.0F});
         page.set_scrollable(true);
+        page.set_visible(m_page == nullptr);
+        if (m_page == nullptr) select(button, page);
+        button.on_click([this, &button, &page] { select(button, page); });
         return page;
     }
 
 private:
-    void draw_children() override {
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{18.0F, 10.0F});
-        if (!ImGui::BeginTabBar("demo-sections")) {
-            ImGui::PopStyleVar();
-            return;
-        }
-
-        for (const auto& page : children()) {
-            const bool selected = ImGui::BeginTabItem(page->id().c_str());
-            page->set_visible(selected);
-            if (!selected) continue;
-
-            ImGui::PopStyleVar();
-            arrange_child(*page, page->resolve_size(ImGui::GetContentRegionAvail()));
-            page->draw_at_cursor();
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{18.0f, 10.0f});
-            ImGui::EndTabItem();
-        }
-
-        ImGui::EndTabBar();
-        ImGui::PopStyleVar();
+    void apply_theme_defaults(const Theme& theme) override {
+        Container::apply_theme_defaults(theme);
+        auto tint = theme.accent_color.rgba();
+        tint.w = 0.12f;
+        m_tabs->style().background_color(Color(tint));
     }
+
+    void select(ButtonWidget& button, Container& page) {
+        if (m_page == &page) return;
+        if (m_page != nullptr) {
+            m_page->set_visible(false);
+            m_active_tab->style().font_weight(FontWeight::Regular);
+        }
+        m_page = &page;
+        m_active_tab = &button;
+        page.set_visible(true);
+        button.style().font_weight(FontWeight::Bold);
+    }
+
+    Container* m_tabs = nullptr;
+    Container* m_page = nullptr;
+    ButtonWidget* m_active_tab = nullptr;
 };
 
 void setup_size_limits(Container& layouts);
@@ -707,7 +723,7 @@ void DemoScreen::setup_overview(Container& page, std::string_view backend) {
     summary.set_spacing(16.0F);
     summary.add<TextWidget>(std::format("arbor / {}", backend));
     m_fps = &summary.add<TextWidget>("fps: 0.0");
-    summary.add<TextWidget>("debugger: shift + d");
+    summary.add<TextWidget>("inspector: shift + d");
 }
 
 void DemoScreen::setup_textures(Container& page) {

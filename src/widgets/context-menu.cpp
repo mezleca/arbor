@@ -319,6 +319,18 @@ void ContextMenuWidget::on_measure() {
     set_layout(config);
 }
 
+bool ContextMenuWidget::paint() {
+    if (m_parent_menu == nullptr) {
+        const Rect work_area = viewport_work_area();
+        if (work_area.valid()) {
+            const ImVec2 offset = layout().placement().offset;
+            const float scale = dpi_scale();
+            ImGui::SetCursorScreenPos({work_area.min.x + offset.x * scale, work_area.min.y + offset.y * scale});
+        }
+    }
+    return Container::paint();
+}
+
 void ContextMenuWidget::draw_children() {
     arrange_children(child_layout_size());
     for (ContextMenuItemNode* item : m_items) {
@@ -349,8 +361,8 @@ void ContextMenuWidget::on_draw_end() {
         return;
     }
 
-    // block the viewport outside this menu's input descendants, leaving the open menu tree eligible for routing.
-    surface().input_router().register_blocker(*this, work_area, [this](UiEvent& event) {
+    // block outside clicks without intercepting the menu items
+    owning_input_router().register_blocker(*this, work_area, [this](UiEvent& event) {
         if (event.type == EventType::PointerMove) {
             update_pointer_hover(event.position);
             return;

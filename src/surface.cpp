@@ -2,7 +2,7 @@
 
 #include <arbor/diagnostics/profiler.hpp>
 #include <arbor/imgui/context-scope.hpp>
-#include <arbor/diagnostics/debugger.hpp>
+#include <arbor/diagnostics/inspector.hpp>
 #include <arbor/layout/layer-container.hpp>
 #include <arbor/layout/resizable-container.hpp>
 #include <arbor/runtime.hpp>
@@ -21,6 +21,13 @@ static void invalidate_measurements(Node& node) {
     for (const auto& child : node.children()) {
         invalidate_measurements(*child);
     }
+}
+
+static bool is_inspector_popup(const ImGuiWindow* window, ImGuiID inspector_window) {
+    for (auto* parent = window; parent != nullptr; parent = parent->ParentWindow) {
+        if (parent->ID == inspector_window) return true;
+    }
+    return false;
 }
 
 class SurfaceContent final : public ResizableContainer {
@@ -43,7 +50,7 @@ Surface::Surface(Runtime& runtime, SurfaceConfig config)
     : m_runtime(runtime), m_theme(runtime.theme()), m_backend(std::move(config.backend)),
       m_file_dialog(config.file_dialog_backend != nullptr ? std::move(config.file_dialog_backend) : make_file_dialog_backend()),
       m_profiler(std::make_unique<Profiler>(runtime.performance_directory())) {
-    initialize(config.enable_debugger);
+    initialize(config.enable_inspector);
 }
 
 Surface::~Surface() {
@@ -52,7 +59,7 @@ Surface::~Surface() {
 
     m_root.reset();
     m_content_root = nullptr;
-    m_debugger = nullptr;
+    m_inspector = nullptr;
 
     m_effects.shutdown();
     m_runtime.fonts().release_context(m_context);
@@ -107,7 +114,7 @@ void Surface::set_primary_font(Font* font) {
     ImGui::GetIO().FontDefault = resolved;
 }
 
-void Surface::initialize(bool enable_debugger) {
+void Surface::initialize(bool enable_inspector) {
     if (m_backend == nullptr) {
         throw std::runtime_error("m_backend is nullptr");
     }
@@ -150,8 +157,8 @@ void Surface::initialize(bool enable_debugger) {
     m_content_root = &content;
     m_profiler->set_root_node(content.identity());
 
-    if (enable_debugger) {
-        m_debugger = &m_root->add<Debugger>(*this);
+    if (enable_inspector) {
+        m_inspector = &m_root->add<Inspector>(*this);
     }
 }
 
@@ -216,11 +223,12 @@ void Surface::apply_theme_colors() {
     colors[ImGuiCol_CheckMark] = theme.controls.mark_color;
     colors[ImGuiCol_SliderGrab] = theme.controls.mark_color;
     colors[ImGuiCol_SliderGrabActive] = theme.accent_hover_color;
+    colors[ImGuiCol_ScrollbarBg] = theme.scrollbar.background_color;
 }
 
 bool Surface::dispatch(UiEvent& event) {
     const ImGuiContextScope scope(m_context);
-    if (m_debugger != nullptr && m_debugger->handle_input(event)) {
+    if (m_inspector != nullptr && m_inspector->handle_input(event)) {
         return true;
     }
 
@@ -237,8 +245,38 @@ bool Surface::dispatch(UiEvent& event) {
     return handled;
 }
 
-bool Surface::debugger_blocks_pointer_input() const {
-    return m_debugger != nullptr && m_debugger->blocks_pointer_input();
+bool Surface::inspector_blocks_pointer_input() const {
+    return m_inspector != nullptr && m_inspector->blocks_pointer_input();
+}
+
+void Surface::raise_inspector() {
+    auto* window = ImGui::GetCurrentWindow();
+    m_inspector_window = window->ID;
+    ImGui::BringWindowToDisplayFront(window);
+    for (const auto& popup : m_context->OpenPopupStack) {
+        if (is_inspector_popup(popup.Window, m_inspector_window)) ImGui::BringWindowToDisplayFront(popup.Window);
+    }
+}
+
+void Surface::preserve_app_popups() {
+    const auto& popups = m_context->OpenPopupStack;
+    if (std::ranges::any_of(popups, [this](const auto& popup) { return is_inspector_popup(popup.Window, m_inspector_window); })) {
+        clear_saved_popups();
+    } else {
+        m_saved_popups.assign(popups.begin(), popups.end());
+    }
+}
+
+void Surface::restore_app_popups() const {
+    if (m_saved_popups.empty()) return;
+
+    auto& popups = m_context->OpenPopupStack;
+    popups.resize(static_cast<int>(m_saved_popups.size()));
+    std::ranges::copy(m_saved_popups, popups.begin());
+}
+
+void Surface::clear_saved_popups() {
+    m_saved_popups.clear();
 }
 
 void Surface::begin_frame() {
@@ -262,8 +300,9 @@ void Surface::begin_frame() {
 
     ImGui::NewFrame();
 
-    if (m_debugger != nullptr) {
-        m_debugger->handle_hotkey();
+    restore_app_popups();
+    if (m_inspector != nullptr) {
+        m_inspector->begin_frame();
     }
 }
 
@@ -290,9 +329,8 @@ void Surface::end_frame() {
     m_paint_state.finish_frame(m_effects);
 
     ImGui::Render();
-    if (m_debugger != nullptr) {
-        m_debugger->finish_popup_restore();
-    }
+    restore_app_popups();
+    clear_saved_popups();
     ImDrawData* draw_data = ImGui::GetDrawData();
 
     if (m_profiler->enabled()) {

@@ -58,7 +58,7 @@ void ButtonWidget::click_event(UiEvent&) {
 }
 
 void ButtonWidget::mouse_press_event(UiEvent& event) {
-    if (event.target == this && event.button == PointerButton::Left) surface().input_router().set_focus(this);
+    if (event.target == this && event.button == PointerButton::Left) owning_input_router().set_focus(this);
 }
 
 void ButtonWidget::key_press_event(UiEvent& event) {

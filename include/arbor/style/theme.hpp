@@ -10,7 +10,7 @@ namespace ui {
             float minimum_grab_size = 12.0F;
             float grab_rounding = 9.0F;
 
-            Color background_color = rgba(0.02F, 0.025F, 0.04F, 0.53F);
+            Color background_color = rgba(0, 0, 0, 0);
             Color grab_color = rgb(0.35F, 0.42F, 0.58F);
             Color grab_hovered_color = rgb(0.42F, 0.70F, 1.0F);
             Color grab_active_color = rgb(0.26F, 0.59F, 0.98F);

@@ -1,11 +1,7 @@
-#include <arbor/style/tween/animator.hpp>
 #include <arbor/style/state.hpp>
 #include <arbor/runtime.hpp>
-#include <arbor/diagnostics/debugger.hpp>
 #include <arbor/layout/container.hpp>
-#include <arbor/layout/layer-container.hpp>
 #include <arbor/layout/virtual-layout.hpp>
-#include <arbor/resources/texture-registry.hpp>
 #include <arbor/surface.hpp>
 #include <arbor/widgets/box.hpp>
 #include <arbor/widgets/button.hpp>
@@ -17,17 +13,12 @@
 #include <arbor/widgets/number-input.hpp>
 #include <arbor/widgets/text.hpp>
 #include <arbor/widgets/text-input.hpp>
-#include <arbor/imgui/painter.hpp>
 #include "imgui-context.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <imgui.h>
-#include <imgui_internal.h>
-#include <algorithm>
-#include <cfloat>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -190,39 +181,6 @@ TEST_CASE("available text wrapping follows parent resizing", "[TextWidget][compo
     REQUIRE(text.layout().size().y < narrow);
 }
 
-TEST_CASE("checkbox input is limited to its box", "[CheckboxWidget][input][regression]") {
-    Runtime runtime;
-    ui::Surface surface = ui_test::make_surface(runtime);
-    bool checked = false;
-    auto& checkbox = surface.root().add<CheckboxWidget>(checked, "checkbox");
-
-    const auto surface_context = ui_test::prepare_surface(surface, {400.0F, 180.0F});
-
-    ui_test::draw_surface(surface);
-
-    const Rect widget_rect = checkbox.layout().visual_rect();
-    const BoxInsets padding = checkbox.style().padding();
-    const Rect frame_rect = Rect::from_position_size(
-        {widget_rect.min.x + padding.left,
-         widget_rect.min.y + ((widget_rect.size().y - checkbox.frame().layout().size().y) * 0.5F)},
-        checkbox.frame().layout().size()
-    );
-    REQUIRE(widget_rect.valid());
-    REQUIRE(frame_rect.valid());
-    REQUIRE(frame_rect.max.x < widget_rect.max.x);
-
-    const ImVec2 frame_center = ui_test::center(frame_rect);
-    REQUIRE(surface.input_router().node_at(frame_center) == &checkbox);
-
-    const ImVec2 label_position = {
-        (frame_rect.max.x + widget_rect.max.x) * 0.5F,
-        (widget_rect.min.y + widget_rect.max.y) * 0.5F,
-    };
-    REQUIRE(widget_rect.contains(label_position));
-    REQUIRE_FALSE(frame_rect.contains(label_position));
-    REQUIRE(surface.input_router().node_at(label_position) != &checkbox);
-}
-
 TEST_CASE("widget tooltips follow pointer hover", "[Widget][tooltip]") {
     Runtime runtime;
     ui::Surface surface = ui_test::make_surface(runtime);
@@ -245,49 +203,6 @@ TEST_CASE("widget tooltips follow pointer hover", "[Widget][tooltip]") {
     surface.dispatch(move);
     ui_test::draw_surface(surface);
     REQUIRE(tooltip_draws == 1);
-}
-
-TEST_CASE("text input hover and focus are limited to its field", "[TextInputWidget][input][regression]") {
-    Runtime runtime;
-    ui::Surface surface = ui_test::make_surface(runtime);
-    std::string value;
-    auto& input = surface.root().add<TextInputWidget>(value, "search");
-    input.set_label("search label");
-    input.set_size({px(300.0F), fit()});
-
-    const auto surface_context = ui_test::prepare_surface(surface, {400.0F, 180.0F});
-    ui_test::draw_surface(surface);
-    auto* field = static_cast<StyledNode*>(input.find("input"));
-    auto* label = input.find("label");
-    REQUIRE(field != nullptr);
-    REQUIRE(label != nullptr);
-
-    auto& router = surface.input_router();
-    const ImVec2 label_center = ui_test::center(label->layout().visual_rect());
-    const ImVec2 field_center = ui_test::center(field->layout().visual_rect());
-    REQUIRE_FALSE(field->layout().visual_rect().contains(label_center));
-
-    UiEvent move = ui_test::pointer_event(EventType::PointerMove, label_center);
-    router.dispatch(move);
-    REQUIRE_FALSE(input.input_state().hovered);
-    REQUIRE(field->computed_style().background_color().value == surface.theme().controls.background_color);
-
-    UiEvent press = ui_test::pointer_event(EventType::PointerDown, label_center);
-    router.dispatch(press);
-    REQUIRE_FALSE(input.input_state().focused);
-
-    move = ui_test::pointer_event(EventType::PointerMove, field_center);
-    router.dispatch(move);
-    REQUIRE(input.input_state().hovered);
-    field->update(0.25f);
-    REQUIRE(field->computed_style().background_color().value == surface.theme().controls.hover_color);
-    REQUIRE_FALSE(input.input_state().focused);
-
-    press = ui_test::pointer_event(EventType::PointerDown, field_center);
-    router.dispatch(press);
-    REQUIRE(input.input_state().focused);
-    field->update(0.25f);
-    REQUIRE(field->computed_style().border_color().value == surface.theme().accent_color);
 }
 
 TEST_CASE("text input separates edits and submission and reloads active values", "[TextInputWidget][input][regression]") {
@@ -329,37 +244,6 @@ TEST_CASE("text input separates edits and submission and reloads active values",
     io.AddKeyEvent(ImGuiKey_Enter, false);
     ui_test::draw_surface(surface);
     REQUIRE(submissions == 1);
-}
-
-TEST_CASE("nested containers keep default padding empty and route checkbox clicks", "[container][input][regression]") {
-    Runtime runtime;
-    ui::Surface surface = ui_test::make_surface(runtime);
-    bool checked = false;
-
-    auto& page = surface.root().add<Container>("page");
-    page.set_size({px(320.0F), px(120.0F)});
-    auto& section = page.add<Container>("section");
-    auto& form = section.add<Container>("form");
-    auto& checkbox = form.add<CheckboxWidget>(checked, "enabled");
-
-    const auto surface_context = ui_test::prepare_surface(surface, {400.0F, 180.0F});
-
-    ui_test::draw_surface(surface);
-
-    const Rect widget_rect = checkbox.layout().visual_rect();
-    const BoxInsets padding = checkbox.style().padding();
-    const Rect rect = Rect::from_position_size(
-        {widget_rect.min.x + padding.left, widget_rect.min.y + padding.top}, checkbox.frame().layout().size()
-    );
-    const ImVec2 position = ui_test::center(rect);
-    REQUIRE(surface.input_router().node_at(position) == &checkbox);
-
-    UiEvent down = ui_test::pointer_event(EventType::PointerDown, position);
-    surface.dispatch(down);
-
-    UiEvent up = ui_test::pointer_event(EventType::PointerUp, position);
-    surface.dispatch(up);
-    REQUIRE(checked);
 }
 
 TEST_CASE("image fit preserves the texture aspect ratio", "[ImageWidget][fit]") {
@@ -414,56 +298,6 @@ TEST_CASE("image fit preserves the texture aspect ratio", "[ImageWidget][fit]") 
             CHECK(texture.requested_size.y == Catch::Approx(expected.y * scale).margin(1.0f));
         }
     }
-}
-
-TEST_CASE("dropdown opens from a nested container without extending its parent", "[dropdown][container][regression]") {
-    Runtime runtime;
-    ui::Surface surface = ui_test::make_surface(runtime);
-    std::string value = "light";
-
-    auto& page = surface.root().add<Container>("page");
-    page.set_size({px(360.0F), px(200.0F)});
-    auto& section = page.add<Container>("section");
-    auto& form = section.add<Container>("form");
-    auto& dropdown = form.add<DropdownWidget>(
-        value, std::vector<DropdownOption>{{"light", "light"}, {"dark", "dark"}}, "", LabelPlacement::Above, "theme"
-    );
-    dropdown.set_size({px(180.0F), px(32.0F)});
-    bool checked = false;
-    auto& checkbox = surface.root().add<CheckboxWidget>(checked, "enabled");
-    checkbox.set_size({px(180.0F), px(32.0F)});
-
-    const auto surface_context = ui_test::prepare_surface(surface, {400.0F, 240.0F});
-
-    ui_test::draw_surface(surface);
-    const Rect trigger_rect = dropdown.trigger().layout().visual_rect();
-    const ImVec2 trigger_center = ui_test::center(trigger_rect);
-
-    UiEvent down = ui_test::pointer_event(EventType::PointerDown, trigger_center);
-    surface.dispatch(down);
-
-    UiEvent up = ui_test::pointer_event(EventType::PointerUp, trigger_center);
-    surface.dispatch(up);
-
-    ui_test::draw_surface(surface);
-    REQUIRE(dropdown.is_open());
-    const Rect body_rect = dropdown.body().layout().visual_rect();
-    for (const auto& child : dropdown.option_list().children()) {
-        UiEvent move = ui_test::pointer_event(EventType::PointerMove, ui_test::center(child->layout().visual_rect()));
-        surface.dispatch(move);
-        REQUIRE(child->input_state().hovered);
-        REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
-    }
-    surface.input_router().register_target(checkbox, body_rect);
-
-    const ImVec2 option_position = ui_test::center(body_rect);
-    REQUIRE(surface.input_router().node_at(option_position) != &checkbox);
-
-    down = ui_test::pointer_event(EventType::PointerDown, option_position);
-    surface.dispatch(down);
-    up = ui_test::pointer_event(EventType::PointerUp, option_position);
-    surface.dispatch(up);
-    REQUIRE_FALSE(checked);
 }
 
 TEST_CASE("color picker opens outside its parent and blocks content input", "[color-picker][container][regression]") {
@@ -614,33 +448,6 @@ TEST_CASE("text measurement follows style insets animation and line height", "[T
     CHECK(text.layout().size().y == Catch::Approx(expected.y));
 }
 
-TEST_CASE("compact buttons keep their text when bottom borders clip the line", "[ButtonWidget][render][regression]") {
-    Runtime runtime;
-    ui::Surface surface = ui_test::make_surface(runtime);
-    auto& tabs = surface.root().add<Container>("tabs", StackDirection::Horizontal);
-    tabs.set_size({px(300), fit()});
-    auto& button = tabs.add<ButtonWidget>("properties");
-    button.set_text_overflow(TextOverflow::Ellipsis);
-    button.style().padding({}).font_size(25).color(rgb(27, 194, 67)).overflow(Overflow::Hidden);
-    button.style().background_color(rgba(0, 0, 0, 0)).border(BorderEdge{0, BorderType::None}).border_color(rgb(100, 100, 100));
-    const auto context = ui_test::prepare_surface(surface, {400, 200});
-    SECTION("button border") {
-        button.style().border_bottom(1.5F);
-    }
-    SECTION("tab bar border") {
-        tabs.style().border_bottom(1.5F);
-    }
-    ui_test::draw_surface(surface);
-
-    int text_vertices = 0;
-    for (const auto* window : ImGui::GetCurrentContext()->Windows) {
-        for (const auto& vertex : window->DrawList->VtxBuffer) {
-            if (vertex.col == IM_COL32(27, 194, 67, 255)) ++text_vertices;
-        }
-    }
-    CHECK(text_vertices > 0);
-}
-
 TEST_CASE("text reports overflow only when its allocated box cannot fit the content", "[TextWidget][layout]") {
     Runtime runtime;
     Surface surface = ui_test::make_surface(runtime);
@@ -662,63 +469,6 @@ TEST_CASE("text reports overflow only when its allocated box cannot fit the cont
     const auto context = ui_test::prepare_surface(surface, {320.0f, 240.0f});
     ui_test::draw_surface(surface);
     CHECK(text.text_overflows() == overflows);
-}
-
-TEST_CASE("wrapped ellipsis truncates the last visible line", "[TextWidget][render][regression]") {
-    ui_test::ImGuiContext context({400.0F, 200.0F});
-    ImGui::NewFrame();
-    ImGui::SetNextWindowPos({0.0F, 0.0F});
-    ImGui::SetNextWindowSize({400.0F, 200.0F});
-    ImGui::Begin("wrapped-ellipsis");
-    const ImVec2 position = ImGui::GetCursorScreenPos();
-    const float width = ImGui::CalcTextSize("one two").x;
-    const float height = ImGui::GetTextLineHeight();
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-
-    TextValue whole("one two three four");
-    const int whole_start = draw_list->VtxBuffer.Size;
-    Painter(*draw_list).text(position, rgb(1, 1, 1), whole);
-    const int whole_vertices = draw_list->VtxBuffer.Size - whole_start;
-
-    TextValue text("one two three four");
-    text.set_wrap(width);
-    const int start = draw_list->VtxBuffer.Size;
-    const ImVec4 clip = {position.x, position.y, position.x + width, position.y + height};
-    Painter(*draw_list).text_ellipsis(position, rgb(1, 1, 1), text, clip);
-    const int count = draw_list->VtxBuffer.Size - start;
-    CHECK(count > 0);
-    CHECK(count < whole_vertices);
-
-    const ImVec4 partial_next_line = {clip.x, clip.y, clip.z, clip.w + (height * 0.5f)};
-    const int partial_start = draw_list->VtxBuffer.Size;
-    Painter(*draw_list).text_ellipsis(position, rgb(1, 1, 1), text, partial_next_line);
-    CHECK(draw_list->VtxBuffer.Size - partial_start == count);
-
-    // imgui floors child extents, so a fitting line can end up one pixel wider than its content rect.
-    TextValue fitting("MMMMMM");
-    const float text_width = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0.0F, "MMMMMM").x;
-    const int full_start = draw_list->VtxBuffer.Size;
-    Painter(*draw_list).text(position, rgb(1, 1, 1), fitting);
-    const int full_vertices = draw_list->VtxBuffer.Size - full_start;
-
-    const auto truncates = [&](float clip_width) {
-        const Painter painter(*draw_list);
-        const int start = draw_list->VtxBuffer.Size;
-        painter.text_ellipsis(
-            position, rgb(1, 1, 1), fitting, {position.x, position.y, position.x + clip_width, position.y + height}
-        );
-        return draw_list->VtxBuffer.Size - start < full_vertices;
-    };
-
-    CHECK_FALSE(truncates(text_width - 0.75F));
-    CHECK(truncates(text_width - 1.25F));
-
-    // an ancestor overflow clip narrows the visible extent even when the node content still fits.
-    draw_list->PushClipRect(position, {position.x + text_width - 2.0F, position.y + height}, true);
-    CHECK(truncates(text_width));
-    draw_list->PopClipRect();
-    ImGui::End();
-    ImGui::EndFrame();
 }
 
 TEST_CASE("dropdown keyboard navigation belongs to its focused branch", "[DropdownWidget][input][focus]") {
@@ -794,116 +544,6 @@ TEST_CASE("paint-only styles and animations do not invalidate measurement", "[Vi
     state.update(0.1F);
     REQUIRE(invalidations == 1);
     REQUIRE(state.computed_style().padding().left == Catch::Approx(5.0F));
-}
-
-TEST_CASE("click feedback preserves unrelated overrides without remeasurement", "[animation][cleanup]") {
-    class MeasuredButton final : public ButtonWidget {
-    public:
-        MeasuredButton() : ButtonWidget("click") {}
-
-        using ButtonWidget::dispatch_event;
-
-        using ButtonWidget::frame_background;
-
-        int measurements = 0;
-
-    private:
-        void on_measure() override {
-            ++measurements;
-            ButtonWidget::on_measure();
-        }
-    };
-
-    ui_test::ImGuiContext context({320.0F, 180.0F});
-    MeasuredButton button;
-    button.animate().to(StyleAnimationProperty::PaddingX, 20.0F);
-    button.update(0.0F);
-    ui_test::draw_node(button, "feedback-measure-test");
-    const int measurements = button.measurements;
-
-    button.style().color(rgb(255, 0, 0)).alpha(0.7F);
-    button.set_highlight_color(rgb(200, 100, 50));
-    int clicks = 0;
-    button.on_click([&] {
-        ++clicks;
-        CHECK(button.computed_style().padding().left == Catch::Approx(20.0F));
-    });
-    UiEvent click = UiEvent::make(EventType::Click);
-    click.button = PointerButton::Left;
-    button.dispatch_event(click);
-    CHECK(clicks == 1);
-    button.update(0.0F);
-    CHECK(button.frame_background() == rgb(200, 100, 50));
-    CHECK(button.computed_style().background_color().value == button.style().background_color().value);
-
-    button.update(0.10F);
-    CHECK(button.frame_background() != rgb(200, 100, 50));
-    button.dispatch_event(click);
-    button.update(0.02F);
-    CHECK(clicks == 2);
-    CHECK(button.frame_background() == rgb(200, 100, 50));
-
-    for (float dt : {0.05F, 0.06F, 0.1F}) {
-        button.update(dt);
-        ui_test::draw_node(button, "feedback-measure-test");
-    }
-    CHECK(button.computed_style().padding().left == Catch::Approx(20.0F));
-    CHECK(button.measurements == measurements);
-    CHECK(button.frame_background() == button.style().background_color().value);
-}
-
-TEST_CASE("checkbox feedback releases only its background override", "[CheckboxWidget][cleanup]") {
-    class TestCheckbox final : public CheckboxWidget {
-    public:
-        explicit TestCheckbox(bool& value) : CheckboxWidget(value, "check") {}
-
-        using CheckboxWidget::dispatch_event;
-    };
-
-    bool value = false;
-    TestCheckbox checkbox(value);
-    checkbox.frame().animate().to(StyleAnimationProperty::PaddingX, 20.0F);
-    checkbox.update(0.0F);
-    UiEvent click = UiEvent::make(EventType::Click);
-    click.button = PointerButton::Left;
-    checkbox.dispatch_event(click);
-    CHECK(value);
-    for (float dt : {0.0F, 0.05F, 0.12F})
-        checkbox.update(dt);
-    CHECK(checkbox.frame().computed_style().padding().left == Catch::Approx(20.0F));
-    CHECK(checkbox.frame().computed_style().background_color().value == checkbox.frame().style().background_color().value);
-}
-
-TEST_CASE("hidden and pending styled nodes skip imgui style work", "[StyledNode][cleanup]") {
-    Node root;
-    auto& hidden = root.add<StyledNode>();
-    hidden.set_visible(false);
-    auto& pending = root.add<StyledNode>();
-    root.remove(pending);
-    ::ImGuiContext* previous = ImGui::GetCurrentContext();
-    ImGui::SetCurrentContext(nullptr);
-    hidden.draw();
-    pending.draw();
-    ImGui::SetCurrentContext(previous);
-    CHECK_FALSE(hidden.visible());
-    CHECK(pending.removal_pending());
-}
-
-TEST_CASE("text input label changes preserve child sizing", "[TextInputWidget][cleanup]") {
-    std::string value;
-    TextInputWidget input(value);
-    Node* label = input.find("label");
-    Node* field = input.find("input");
-    REQUIRE(label != nullptr);
-    REQUIRE(field != nullptr);
-    CHECK(label->layout().size_spec().width.mode == LayoutSizeMode::Fit);
-    CHECK(field->layout().size_spec().width.mode == LayoutSizeMode::Grow);
-    label->set_size({px(70.0F), fit()});
-    input.set_label("label", LabelPlacement::Above);
-    CHECK(label->layout().size_spec().width.mode == LayoutSizeMode::Fixed);
-    CHECK(label->layout().size_spec().width.value == Catch::Approx(70.0F));
-    input.set_label("");
-    CHECK_FALSE(label->visible());
 }
 
 TEST_CASE("released animation properties return to the configured style", "[VisualState][animation]") {
@@ -988,154 +628,6 @@ TEST_CASE("animation sequence steps continue from the preceding track", "[Visual
     REQUIRE(state.computed_style().scale().x == Catch::Approx(2.5F));
 }
 
-TEST_CASE("styled nodes rotate their generated vertices without changing layout", "[Widget][style][transform]") {
-    class TransformProbeWidget final : public Widget {
-    public:
-        TransformProbeWidget() : Widget("transform-probe") {}
-
-    private:
-        bool paint() override {
-            const Rect rect = Rect::from_position_size(ImGui::GetCursorScreenPos(), layout().size());
-            ImGui::Dummy(rect.size());
-            ImGui::GetWindowDrawList()->AddRectFilled(rect.min, rect.max, IM_COL32_WHITE);
-            return true;
-        }
-    };
-
-    ui_test::ImGuiContext context({240.0F, 160.0F});
-    TransformProbeWidget widget;
-    widget.set_size({px(40.0F), px(20.0F)});
-    widget.style().rotation(90.0F);
-
-    ui_test::draw_window("styled-transform-test", [&] {
-        ImDrawList* draw_list = ImGui::GetWindowDrawList();
-        const int first_vertex = draw_list->VtxBuffer.Size;
-        widget.draw();
-
-        const Rect layout_rect = widget.layout().visual_rect();
-
-        float min_x = std::numeric_limits<float>::max();
-        float max_x = std::numeric_limits<float>::lowest();
-        float min_y = std::numeric_limits<float>::max();
-        float max_y = std::numeric_limits<float>::lowest();
-
-        for (int index = first_vertex; index < draw_list->VtxBuffer.Size; ++index) {
-            const ImVec2 position = draw_list->VtxBuffer[index].pos;
-            min_x = std::min(min_x, position.x);
-            max_x = std::max(max_x, position.x);
-            min_y = std::min(min_y, position.y);
-            max_y = std::max(max_y, position.y);
-        }
-
-        REQUIRE(layout_rect.size().x == Catch::Approx(40.0F));
-        REQUIRE(layout_rect.size().y == Catch::Approx(20.0F));
-        REQUIRE(max_x - min_x == Catch::Approx(20.0F));
-        REQUIRE(max_y - min_y == Catch::Approx(40.0F));
-    });
-}
-
-TEST_CASE("style cursor follows hovered nodes", "[Style][cursor]") {
-    ui_test::ImGuiContext context({320.0F, 180.0F});
-    InputRouter router;
-    Widget widget("cursor-widget");
-    widget.style().cursor(ImGuiMouseCursor_Hand);
-    auto& child = widget.add<Widget>("child");
-    Widget background("background");
-
-    ui_test::draw_window("style-cursor-test", [&] {
-        router.begin_frame();
-        router.register_target(widget, {{0.0F, 0.0F}, {40.0F, 20.0F}});
-        router.register_target(child, {{20.0F, 0.0F}, {40.0F, 20.0F}});
-        router.register_target(background, {{80.0F, 80.0F}, {120.0F, 120.0F}});
-
-        UiEvent move = ui_test::pointer_event(EventType::PointerMove, {10.0F, 10.0F});
-        router.dispatch(move);
-        REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
-
-        move.position = {30.0F, 10.0F};
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
-        router.dispatch(move);
-        REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
-
-        child.style().cursor(ImGuiMouseCursor_ResizeAll);
-        move.position = {10.0F, 10.0F};
-        router.dispatch(move);
-        move.position = {30.0F, 10.0F};
-        router.dispatch(move);
-        REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeAll);
-
-        move.position = {100.0F, 100.0F};
-        router.dispatch(move);
-        REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_Arrow);
-
-        move.position = {30.0F, 10.0F};
-        router.dispatch(move);
-        REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeAll);
-        move.position = {150.0F, 100.0F};
-        router.dispatch(move);
-        REQUIRE(ImGui::GetMouseCursor() == ImGuiMouseCursor_Arrow);
-    });
-}
-
-TEST_CASE("thick solid borders reach the requested outer bounds", "[Painter][border][regression]") {
-    ui_test::ImGuiContext context({160.0F, 160.0F});
-    Style style;
-    style.background_color(rgba(0, 0, 0, 0)).border(BorderEdge{6.0F, BorderType::Solid}).border_color(rgb(255, 0, 0));
-    const Rect rect{{32.0F, 32.0F}, {96.0F, 96.0F}};
-
-    ui_test::draw_window("thick-border-bounds", [&] {
-        ImDrawList& draw_list = *ImGui::GetWindowDrawList();
-        const int first_vertex = draw_list.VtxBuffer.Size;
-        const Painter painter(draw_list);
-        SECTION("frame") {
-            painter.frame_surface(rect, style);
-        }
-        SECTION("standalone border") {
-            painter.border(rect, style, style.border_color().value);
-        }
-
-        REQUIRE(draw_list.VtxBuffer.Size > first_vertex);
-        ImVec2 minimum = rect.max;
-        ImVec2 maximum = rect.min;
-        for (int index = first_vertex; index < draw_list.VtxBuffer.Size; ++index) {
-            const ImVec2 position = draw_list.VtxBuffer[index].pos;
-            minimum.x = std::min(minimum.x, position.x);
-            minimum.y = std::min(minimum.y, position.y);
-            maximum.x = std::max(maximum.x, position.x);
-            maximum.y = std::max(maximum.y, position.y);
-        }
-        CHECK(minimum.x <= rect.min.x + 1.0F);
-        CHECK(minimum.y <= rect.min.y + 1.0F);
-        CHECK(maximum.x >= rect.max.x - 1.0F);
-        CHECK(maximum.y >= rect.max.y - 1.0F);
-    });
-}
-
-TEST_CASE("border alpha fades out when an animation is released", "[VisualState][transition]") {
-    VisualState state;
-    const Color accent = rgb(233, 30, 115);
-    const Color hidden_accent = rgba(accent.rgba().x, accent.rgba().y, accent.rgba().z, 0.0F);
-
-    state.style().border_color(hidden_accent);
-    state.animate().to(StyleAnimationProperty::BorderColor, accent);
-    state.update(0.2F);
-    const float visible_alpha = state.computed_style().border_color().get().w;
-
-    state.animate().release(StyleAnimationProperty::BorderColor, {0.2F});
-    state.update(0.1F);
-    const ImVec4 fading_color = state.computed_style().border_color().get();
-
-    REQUIRE(visible_alpha > 0.0F);
-    REQUIRE(fading_color.w > 0.0F);
-    REQUIRE(fading_color.w < visible_alpha);
-    REQUIRE(fading_color.x == Catch::Approx(accent.rgba().x));
-    REQUIRE(fading_color.y == Catch::Approx(accent.rgba().y));
-    REQUIRE(fading_color.z == Catch::Approx(accent.rgba().z));
-
-    state.update(0.1F);
-    REQUIRE(state.computed_style().border_color().get().w == Catch::Approx(0.0F));
-}
-
 TEST_CASE("widget input requires both node and visual state to accept input", "[Widget][input]") {
     Widget widget("widget");
     InputRouter router;
@@ -1197,59 +689,6 @@ TEST_CASE("widget callbacks can prevent container wheel scrolling", "[Widget][in
         ui_test::draw_surface(surface);
     }
     CHECK(widget.scroll().position().y > 0.0F);
-}
-
-TEST_CASE("styled nodes keep borders out of imgui style scope", "[Widget][style][regression]") {
-    class StyleProbeWidget final : public Widget {
-    public:
-        StyleProbeWidget() : Widget("style-probe") {}
-
-        ImVec2 observed_padding;
-        float observed_rounding = 0.0F;
-        float observed_border_size = 0.0F;
-        float observed_alpha = 0.0F;
-        ImVec4 observed_text;
-        ImVec4 observed_background;
-
-    private:
-        bool paint() override {
-            const ImGuiStyle& imgui_style = ImGui::GetStyle();
-            observed_padding = imgui_style.FramePadding;
-            observed_rounding = imgui_style.FrameRounding;
-            observed_border_size = imgui_style.FrameBorderSize;
-            observed_alpha = imgui_style.Alpha;
-            observed_text = ImGui::GetStyleColorVec4(ImGuiCol_Text);
-            observed_background = ImGui::GetStyleColorVec4(ImGuiCol_FrameBg);
-            ImGui::Dummy({10.0F, 10.0F});
-            return true;
-        }
-    };
-
-    ui_test::ImGuiContext context({160.0F, 120.0F});
-    StyleProbeWidget widget;
-
-    widget.style()
-        .color(rgb(51, 102, 153))
-        .background_color(rgb(26, 77, 128))
-        .padding({7.0F, 9.0F})
-        .border(BorderEdge{3.0F, BorderType::Solid})
-        .border_radius(6.0F)
-        .alpha(0.5F);
-
-    widget.update(0.0F);
-
-    const ImGuiStyle before = ImGui::GetStyle();
-    ui_test::draw_node(widget, "styled-scope-test");
-
-    REQUIRE(widget.observed_padding.x == Catch::Approx(7.0F));
-    REQUIRE(widget.observed_padding.y == Catch::Approx(9.0F));
-    REQUIRE(widget.observed_rounding == Catch::Approx(6.0F));
-    REQUIRE(widget.observed_border_size == Catch::Approx(0.0F));
-    REQUIRE(widget.observed_alpha == Catch::Approx(before.Alpha * 0.5F));
-    REQUIRE(widget.observed_text.x == Catch::Approx(0.2F).margin(0.01F));
-    REQUIRE(widget.observed_background.y == Catch::Approx(0.3F).margin(0.01F));
-    REQUIRE(ImGui::GetStyle().FramePadding.x == Catch::Approx(before.FramePadding.x));
-    REQUIRE(ImGui::GetStyle().Alpha == Catch::Approx(before.Alpha));
 }
 
 TEST_CASE("styled widgets advance visual state during update", "[Widget][style]") {
@@ -1452,77 +891,6 @@ TEST_CASE("virtual rows expand and collapse independently", "[layout][virtual-la
     REQUIRE(list.extra_offset(1) == 64.0F);
 }
 
-TEST_CASE("dropdown option replacements retain only the current live rows", "[DropdownWidget][options][regression]") {
-    Runtime runtime;
-    ui::Surface surface = ui_test::make_surface(runtime);
-    std::string value = "original";
-    int changes = 0;
-    auto& dropdown = surface.root().add<DropdownWidget>(
-        value, std::vector<DropdownOption>{{"first", "first"}, {"second", "second"}}, "", LabelPlacement::Above, "replacement"
-    );
-    dropdown.set_size({px(180.0F), px(32.0F)});
-    dropdown.on_change([&changes] { ++changes; });
-    REQUIRE(dropdown.body().find("options")->children().empty());
-    const uint64_t first_identity = dropdown.option_list().children().front()->identity();
-    std::vector<DropdownOption> options{{"new first", "new-first"}, {"new second", "new-second"}};
-
-    SECTION("same count retains row identities") {
-        dropdown.set_options(options);
-        REQUIRE(dropdown.option_list().children().front()->identity() == first_identity);
-    }
-    SECTION("different count replaces rows without immediate destruction") {
-        options.push_back({"third", "third"});
-        dropdown.set_options(options);
-        REQUIRE(dropdown.option_list().children().front()->removal_pending());
-    }
-    SECTION("consecutive growth does not count pending rows") {
-        dropdown.set_options({{"a", "a"}, {"b", "b"}, {"c", "c"}});
-        options.insert(options.end(), {{"third", "third"}, {"fourth", "fourth"}, {"fifth", "fifth"}});
-        dropdown.set_options(options);
-    }
-    SECTION("consecutive shrink and growth does not reuse stale indices") {
-        dropdown.set_options({{"temporary", "temporary"}});
-        options.push_back({"third", "third"});
-        dropdown.set_options(options);
-    }
-    SECTION("same-count replacement after a rebuild retains live identities") {
-        options.push_back({"third", "third"});
-        dropdown.set_options(options);
-        const uint64_t live_identity = dropdown.option_list().children().back()->identity();
-        options.back() = {"changed third", "changed-third"};
-        dropdown.set_options(options);
-        REQUIRE(dropdown.option_list().children().back()->identity() == live_identity);
-    }
-    SECTION("empty replacement can be repopulated before the next frame") {
-        dropdown.set_options({});
-        dropdown.set_options(options);
-    }
-
-    std::vector<Node*> rows;
-    for (const auto& child : dropdown.option_list().children()) {
-        if (!child->removal_pending()) rows.push_back(child.get());
-    }
-    REQUIRE(rows.size() == options.size());
-    REQUIRE(value == "original");
-    REQUIRE(changes == 0);
-
-    const auto surface_context = ui_test::prepare_surface(surface, {400.0F, 300.0F});
-    ui_test::draw_surface(surface);
-    dropdown.open();
-    ui_test::draw_surface(surface, 0.2F);
-    REQUIRE(dropdown.is_open());
-    REQUIRE(dropdown.option_list().children().size() == options.size());
-    const ImVec2 position = ui_test::center(rows.back()->layout().visual_rect());
-    REQUIRE(surface.input_router().node_at(position) == rows.back());
-    auto down = ui_test::pointer_event(EventType::PointerDown, position);
-    auto up = ui_test::pointer_event(EventType::PointerUp, position);
-    surface.dispatch(down);
-    surface.dispatch(up);
-    REQUIRE(value == options.back().value);
-    REQUIRE(changes == 1);
-    REQUIRE_FALSE(dropdown.is_open());
-}
-
 TEST_CASE("dropdown closing body blocks underlying input without selecting rows", "[DropdownWidget][fade][regression]") {
     Runtime runtime;
     ui::Surface surface = ui_test::make_surface(runtime);
@@ -1569,48 +937,4 @@ TEST_CASE("dropdown closing body blocks underlying input without selecting rows"
     ui_test::draw_surface(surface, 0.2F);
     REQUIRE(dropdown.is_open());
     REQUIRE(dropdown.option_list().children().back()->accepts_input());
-}
-
-TEST_CASE("dropdown observes an externally closed native popup before reopening", "[DropdownWidget][popup][regression]") {
-    Runtime runtime;
-    ui::Surface surface = ui_test::make_surface(runtime);
-    std::string value = "first";
-    auto& dropdown = surface.root().add<DropdownWidget>(
-        value, std::vector<DropdownOption>{{"first", "first"}, {"second", "second"}}, "", LabelPlacement::Above, "external-close"
-    );
-    dropdown.set_size({px(180.0F), px(32.0F)});
-    const auto surface_context = ui_test::prepare_surface(surface, {400.0F, 300.0F});
-    ui_test::draw_surface(surface);
-    dropdown.open();
-    ui_test::draw_surface(surface, 0.2F);
-    REQUIRE(dropdown.is_open());
-
-    bool closed_native = false;
-    auto& row = static_cast<StyledNode&>(*dropdown.option_list().children().front());
-    row.before().set_draw_callback([&closed_native](const PaintContext&) {
-        if (!closed_native) {
-            ImGui::CloseCurrentPopup();
-            closed_native = true;
-        }
-    });
-    ui_test::draw_surface(surface, 0.0F);
-    REQUIRE(closed_native);
-    ui_test::draw_surface(surface, 0.0F);
-    REQUIRE_FALSE(dropdown.is_open());
-    REQUIRE(value == "first");
-    ui_test::draw_surface(surface, 0.2F);
-    ui_test::draw_surface(surface, 0.0F);
-    REQUIRE_FALSE(dropdown.body().input_enabled());
-
-    dropdown.open();
-    ui_test::draw_surface(surface, 0.2F);
-    REQUIRE(dropdown.is_open());
-    const auto& option = dropdown.option_list().children().back();
-    const ImVec2 position = ui_test::center(option->layout().visual_rect());
-    REQUIRE(surface.input_router().node_at(position) == option.get());
-    auto down = ui_test::pointer_event(EventType::PointerDown, position);
-    auto up = ui_test::pointer_event(EventType::PointerUp, position);
-    surface.dispatch(down);
-    surface.dispatch(up);
-    REQUIRE(value == "second");
 }

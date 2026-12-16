@@ -99,7 +99,6 @@ void Profiler::end_frame() {
         return;
     }
 
-    // publish only a completed buffer so debugger reads never see a frame being written.
     FrameBuffer& frame = m_frames[m_write_index];
     frame.end = profile_timestamp();
     record_root_phase_times(frame);

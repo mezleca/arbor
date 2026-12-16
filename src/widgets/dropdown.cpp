@@ -37,8 +37,8 @@ public:
 
         on_click([this] {
             if (m_owner.is_open()) {
-                // keep focus on the trigger because selecting this row closes its popup.
-                m_owner.surface().input_router().set_focus(&m_owner.trigger());
+                // return focus to the trigger before selection closes the popup
+                m_owner.owning_input_router().set_focus(&m_owner.trigger());
                 m_owner.select_value(m_owner.m_options[m_index].value);
             }
         });
@@ -223,8 +223,8 @@ bool DropdownBody::paint() {
     if (LayerContainer::paint()) {
         const Rect body_rect = layout().visual_rect();
 
-        // block the body while keeping its option rows targetable.
-        surface().input_router().register_blocker(*this, body_rect);
+        // block clicks behind the dropdown without intercepting its options
+        owning_input_router().register_blocker(*this, body_rect);
         return true;
     }
 
@@ -268,7 +268,7 @@ void DropdownWidget::close() {
     }
 
     m_visibility = DropdownVisibility::Closing;
-    auto& router = surface().input_router();
+    auto& router = owning_input_router();
     if (m_body->contains(router.focused_node())) router.set_focus(m_trigger);
 
     // keep the body registered during fade-out while disabling selection
@@ -310,7 +310,7 @@ void DropdownWidget::event(UiEvent& event) {
 
     const bool on_trigger = event.target == m_trigger;
     if (pressed && on_trigger) {
-        surface().input_router().set_focus(m_trigger);
+        owning_input_router().set_focus(m_trigger);
     }
 
     if (on_trigger || event.target == this || m_option_list->contains(event.target)) {
@@ -320,7 +320,7 @@ void DropdownWidget::event(UiEvent& event) {
 
 bool DropdownWidget::handle_key_press(const UiEvent& event) {
     // ignore keyboard broadcasts when focus is outside the dropdown
-    if (!contains(surface().input_router().focused_node())) {
+    if (!contains(owning_input_router().focused_node())) {
         return false;
     }
 
@@ -478,7 +478,7 @@ void DropdownWidget::navigate(int direction) {
     }
     for (int step = 0; step < count; ++step) {
         current = (current + direction + count) % count;
-        if (rows[current]->accepts_input() && surface().input_router().set_focus(rows[current].get())) return;
+        if (rows[current]->accepts_input() && owning_input_router().set_focus(rows[current].get())) return;
     }
 }
 

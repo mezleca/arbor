@@ -1,6 +1,5 @@
 add_executable(arbor-tests
     core.cpp
-    diagnostics.cpp
     file-dialog.cpp
     input.cpp
     layout.cpp

@@ -8,8 +8,8 @@ namespace ui {
 
     class RaylibBackend final : public Backend {
     public:
-        /// begin_frame starts raylib drawing and render ends it. do not wrap the surface frame in another drawing cycle.
-        /// close the window after surface destruction.
+        /// keep the raylib window alive for the lifetime of the surface
+        /// let the surface own BeginDrawing and EndDrawing
         RaylibBackend() = default;
 
         bool initialize() override;
@@ -29,8 +29,7 @@ namespace ui {
 
         bool m_imgui_initialized = false;
         ImGuiMouseCursor m_mouse_cursor = ImGuiMouseCursor_Arrow;
-        ImVec2 m_pointer_position;
-        bool m_has_pointer_position = false;
+        std::optional<ImVec2> m_pointer_position;
         OpenGLGpuTimer m_gpu_timer;
     };
 } // namespace ui

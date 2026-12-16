@@ -4,18 +4,15 @@
 #include <arbor/imgui/context-scope.hpp>
 #include <arbor/imgui/effects/opengl.hpp>
 #include <arbor/surface.hpp>
-
 #include <glad/gl.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 #include <SDL3/SDL_log.h>
-
 #include <cfloat>
 #include <optional>
 
 using namespace ui;
 
-// the backend exports this mapper but omits its declaration from the public header.
 ImGuiKey ImGui_ImplSDL3_KeyEventToImGuiKey(SDL_Keycode keycode, SDL_Scancode scancode);
 
 static GLADapiproc load_opengl(const char* name) {
@@ -133,7 +130,6 @@ SdlBackend::~SdlBackend() {
 
 void SdlBackend::set_mouse_cursor(ImGuiMouseCursor cursor) {
     if (cursor == ImGuiMouseCursor_None) {
-        m_mouse_cursor_type = cursor;
         SDL_HideCursor();
         return;
     }
@@ -150,17 +146,20 @@ void SdlBackend::set_mouse_cursor(ImGuiMouseCursor cursor) {
 
     SDL_SetCursor(next_cursor);
     SDL_ShowCursor();
-    SDL_DestroyCursor(m_mouse_cursor);
+
+    if (m_mouse_cursor != nullptr) {
+        SDL_DestroyCursor(m_mouse_cursor);
+    }
+
     m_mouse_cursor = next_cursor;
     m_mouse_cursor_type = cursor;
 }
 
 bool SdlBackend::initialize() {
-    if (m_window == nullptr || m_context == nullptr) {
+    if (m_window == nullptr || m_context == nullptr || !SDL_GL_MakeCurrent(m_window, m_context)) {
         return false;
     }
 
-    SDL_GL_MakeCurrent(m_window, m_context);
     if (gladLoadGL(load_opengl) == 0 || !GLAD_GL_VERSION_3_3) {
         SDL_Log("OpenGL 3.3 or newer is required");
         return false;
@@ -273,39 +272,37 @@ bool SdlBackend::process_event(Surface& surface, const SDL_Event& event) {
     }
 
     const ImGuiContextScope scope(surface.imgui_context());
-    std::optional<UiEvent> translated = event_from_sdl(event);
 
+    auto translated = event_from_sdl(event);
     bool handled = false;
-    bool native_input_blocked = false;
-    if (translated.has_value()) {
+    if (translated) {
         handled = surface.dispatch(*translated);
-        native_input_blocked = translated->native_input_blocked;
     }
 
-    // keep the coordinate visible to imgui even when the framework consumes the button event.
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    // sync ImGui coordinates even when a button event is blocked
+    const bool released = event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || released) {
         ImGui::GetIO().AddMousePosEvent(event.button.x, event.button.y);
     }
 
-    const bool native_drag_active = ImGui::IsAnyItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
-    const bool blocked_pointer_move = native_input_blocked && event.type == SDL_EVENT_MOUSE_MOTION;
+    if (translated && translated->native_input_blocked && !released) {
+        if (event.type != SDL_EVENT_MOUSE_MOTION) return handled;
 
-    // hide blocked motion from native hover unless a native left-button drag is already active.
-    if (blocked_pointer_move && !native_drag_active) {
-        ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+        // keep sending motion to an active drag
+        if (!ImGui::IsAnyItemActive() || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+            return handled;
+        }
     }
 
-    // scale the copied wheel event without modifying the caller's event.
-    SDL_Event imgui_event = event;
-    if (imgui_event.type == SDL_EVENT_MOUSE_WHEEL) {
+    if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+        SDL_Event imgui_event = event;
         imgui_event.wheel.x *= constants::SCROLL_WHEEL_SCALE;
         imgui_event.wheel.y *= constants::SCROLL_WHEEL_SCALE;
+        ImGui_ImplSDL3_ProcessEvent(&imgui_event);
+    } else {
+        ImGui_ImplSDL3_ProcessEvent(&event);
     }
 
-    // forward consumed events unless native input is blocked. blocked releases still clear native controls,
-    // and motion still reaches an active drag after it crosses a blocking layer.
-    if (!native_input_blocked || event.type == SDL_EVENT_MOUSE_BUTTON_UP || (blocked_pointer_move && native_drag_active)) {
-        ImGui_ImplSDL3_ProcessEvent(&imgui_event);
-    }
     return handled;
 }

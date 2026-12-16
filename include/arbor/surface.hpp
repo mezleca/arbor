@@ -10,19 +10,23 @@
 #include <imgui.h>
 #include <memory>
 #include <string_view>
+#include <vector>
+
+struct ImGuiPopupData;
 
 namespace ui {
-    class Debugger;
+    class Inspector;
     class Node;
     class Profiler;
     class Runtime;
     class Font;
     class LayerContainer;
+    class RaylibBackend;
 
     struct SurfaceConfig {
         // required even when the remaining configuration uses defaults
         std::unique_ptr<Backend> backend;
-        bool enable_debugger = false;
+        bool enable_inspector = false;
         std::unique_ptr<FileDialogBackend> file_dialog_backend;
     };
 
@@ -89,15 +93,13 @@ namespace ui {
             return *m_profiler;
         }
 
-        Debugger* debugger() {
-            return m_debugger;
+        Inspector* inspector() {
+            return m_inspector;
         }
 
-        const Debugger* debugger() const {
-            return m_debugger;
+        const Inspector* inspector() const {
+            return m_inspector;
         }
-
-        bool debugger_blocks_pointer_input() const;
 
         EffectRegistry& effects() {
             return m_effects;
@@ -135,10 +137,18 @@ namespace ui {
         }
 
     private:
+        friend class Inspector;
+        friend class RaylibBackend;
+
+        bool inspector_blocks_pointer_input() const;
         static ImFont* resolve_font(Font* font);
-        void initialize(bool enable_debugger);
+        void initialize(bool enable_inspector);
         void configure_style(float scale);
         void apply_theme_colors();
+        void raise_inspector();
+        void preserve_app_popups();
+        void restore_app_popups() const;
+        void clear_saved_popups();
         static std::unique_ptr<FileDialogBackend> make_file_dialog_backend();
 
         Runtime& m_runtime;
@@ -153,7 +163,9 @@ namespace ui {
         EffectRegistry m_effects;
         PaintState m_paint_state;
         std::unique_ptr<Profiler> m_profiler;
-        Debugger* m_debugger = nullptr;
+        Inspector* m_inspector = nullptr;
+        ImGuiID m_inspector_window = 0;
+        std::vector<ImGuiPopupData> m_saved_popups;
         Font* m_primary_font = nullptr;
         float m_scale = 1.0f;
         float m_content_scale = 1.0f;

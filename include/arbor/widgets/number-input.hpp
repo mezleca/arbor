@@ -229,7 +229,7 @@ namespace ui {
     template <NumberInputType T>
     void NumberInputWidget<T>::mouse_press_event(UiEvent& event) {
         if (event.button == PointerButton::Left) {
-            surface().input_router().set_focus(this);
+            owning_input_router().set_focus(this);
         }
     }
 

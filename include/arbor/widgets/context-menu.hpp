@@ -72,6 +72,7 @@ namespace ui {
 
         void on_update(float) override;
         void on_measure() override;
+        bool paint() override;
         void mouse_move_event(UiEvent& event) override;
         void draw_children() override;
         void on_draw_end() override;

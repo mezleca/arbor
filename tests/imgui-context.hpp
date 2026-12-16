@@ -56,8 +56,8 @@ namespace ui_test {
         return std::make_unique<TestBackend>();
     }
 
-    inline ui::Surface make_surface(ui::Runtime& runtime, bool enable_debugger = false) {
-        return ui::Surface(runtime, {.backend = make_backend(), .enable_debugger = enable_debugger});
+    inline ui::Surface make_surface(ui::Runtime& runtime, bool enable_inspector = false) {
+        return ui::Surface(runtime, {.backend = make_backend(), .enable_inspector = enable_inspector});
     }
 
     class ImGuiContext {

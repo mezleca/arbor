@@ -11,13 +11,13 @@ namespace ui {
 
     class SdlBackend final : public Backend {
     public:
-        /// the application-owned window and context must outlive this backend and surface destruction.
+        /// keep the application-owned window and context alive until surface destruction
         SdlBackend(SDL_Window* window, SDL_GLContext context);
         ~SdlBackend() override;
 
         bool initialize() override;
         void process_events(Surface& surface) override;
-        /// waits up to timeout_ms for the first event, then dispatches all queued events. zero polls without waiting.
+        /// wait up to timeout_ms for the first event, then drain the queue
         bool process_events(Surface& surface, int timeout_ms);
         void register_effects(EffectRegistry& effects) override;
         bool initialize_imgui() override;
@@ -29,7 +29,6 @@ namespace ui {
         uint64_t window_id() const override;
         ImVec2 display_size() const override;
 
-        /// dispatches translated input before native forwarding. blocked releases still reach imgui.
         bool process_event(Surface& surface, const SDL_Event& event);
 
     private:

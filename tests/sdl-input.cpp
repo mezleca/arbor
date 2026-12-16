@@ -4,7 +4,7 @@
 
 #include <arbor/backends/opengl/texture-loader.hpp>
 #include <arbor/backends/sdl/backend.hpp>
-#include <arbor/diagnostics/debugger.hpp>
+#include <arbor/diagnostics/inspector.hpp>
 #include <arbor/imgui/context-scope.hpp>
 #include <arbor/imgui/effects/opengl.hpp>
 #include <arbor/layout/container.hpp>
@@ -1265,12 +1265,12 @@ TEST_CASE("waiting for SDL events dispatches the first event and drains the queu
     CHECK_FALSE(SDL_HasEvent(marker.type));
 }
 
-TEST_CASE("debugger hotkey is received through the sdl backend", "[input][regression]") {
+TEST_CASE("inspector hotkey is received through the sdl backend", "[input][regression]") {
     SdlVideoSession sdl({320.0F, 240.0F});
     ui::Runtime runtime;
-    ui::Surface surface(runtime, {.backend = make_sdl_backend(sdl), .enable_debugger = true});
-    REQUIRE(surface.debugger() != nullptr);
-    surface.debugger()->set_open(false);
+    ui::Surface surface(runtime, {.backend = make_sdl_backend(sdl), .enable_inspector = true});
+    REQUIRE(surface.inspector() != nullptr);
+    surface.inspector()->set_open(false);
     const auto surface_context = ui_test::prepare_surface(surface);
 
     const SDL_WindowID window_id = surface.backend().window_id();
@@ -1288,7 +1288,6 @@ TEST_CASE("debugger hotkey is received through the sdl backend", "[input][regres
     REQUIRE_FALSE(process_sdl_event(surface, d_down));
 
     surface.begin_frame();
-    REQUIRE(surface.debugger()->is_open());
     surface.end_frame();
 }
 

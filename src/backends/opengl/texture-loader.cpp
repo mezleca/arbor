@@ -280,7 +280,8 @@ public:
         nsgif_data_complete(m_gif.get());
 
         const nsgif_info_t* info = nsgif_get_info(m_gif.get());
-        // a malformed trailing frame can still leave earlier frames drawable.
+
+        // allow playback of frames decoded before a malformed trailing frame
         if (info == nullptr || info->frame_count == 0 || info->width == 0 || info->height == 0) {
             throw std::runtime_error(std::format("failed to load gif texture: {}", nsgif_strerror(scan_error)));
         }
@@ -332,7 +333,8 @@ public:
     TextureMemoryUsage memory_usage(ImGuiContext* context) const override {
         const auto canvas_bytes = static_cast<std::size_t>(m_size.x) * static_cast<std::size_t>(m_size.y) * 4U;
         const auto copies = context == nullptr ? m_textures.size() : static_cast<std::size_t>(m_textures.contains(context));
-        // decoder metadata and internal frame caches are not exposed by libnsgif.
+
+        // count only the allocations exposed by libnsgif
         return {m_data.size() + (m_bitmap != nullptr ? m_bitmap->pixels.size() : 0), canvas_bytes * copies};
     }
 
@@ -376,7 +378,6 @@ private:
         }
     }
 
-    // libnsgif reads this source while frames are decoded.
     std::vector<uint8_t> m_data;
     std::unique_ptr<nsgif_t, decltype(&nsgif_destroy)> m_gif;
     std::unordered_map<ImGuiContext*, GifContextTexture> m_textures;

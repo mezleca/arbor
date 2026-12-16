@@ -17,8 +17,7 @@ std::optional<double> OpenGLGpuTimer::begin(bool enabled) {
         }
     }
 
-    // keep an unfinished query pending until the gpu finishes.
-    // rendering continues without waiting for its result.
+    // skip new queries while the GPU is still timing the previous frame
     if (enabled && !m_pending) {
         if (m_query == 0) {
             glGenQueries(1, &m_query);
@@ -28,6 +27,7 @@ std::optional<double> OpenGLGpuTimer::begin(bool enabled) {
             m_active = true;
         }
     }
+
     return elapsed;
 }
 

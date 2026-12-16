@@ -417,6 +417,10 @@ bool Node::capture_pointer() {
     return m_input_router != nullptr && m_input_router->capture_pointer(*this);
 }
 
+InputRouter& Node::owning_input_router() const {
+    return m_input_router != nullptr ? *m_input_router : surface().input_router();
+}
+
 void Node::release_pointer() {
     if (m_input_router != nullptr) m_input_router->release_pointer();
 }

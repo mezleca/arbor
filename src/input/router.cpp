@@ -43,12 +43,12 @@ void InputRouter::begin_frame() {
     clear_inactive_targets();
 }
 
-void InputRouter::set_debug_inspect_mode(bool enabled) {
-    if (m_debug_inspect_mode == enabled) {
+void InputRouter::set_inspector_pick_mode(bool enabled) {
+    if (m_inspector_pick_mode == enabled) {
         return;
     }
 
-    m_debug_inspect_mode = enabled;
+    m_inspector_pick_mode = enabled;
     if (enabled) {
         cancel_capture();
         m_pressed = {};
@@ -58,12 +58,12 @@ void InputRouter::set_debug_inspect_mode(bool enabled) {
     }
 }
 
-void InputRouter::set_debug_pointer_blocked(bool blocked) {
-    if (m_debug_pointer_blocked == blocked) {
+void InputRouter::set_inspector_pointer_blocked(bool blocked) {
+    if (m_inspector_pointer_blocked == blocked) {
         return;
     }
 
-    m_debug_pointer_blocked = blocked;
+    m_inspector_pointer_blocked = blocked;
     if (blocked) {
         set_hovered({});
     }
@@ -98,7 +98,7 @@ void InputRouter::refresh_pointer_state(ImVec2 position) {
         return;
     }
 
-    if (m_debug_inspect_mode || m_debug_pointer_blocked) {
+    if (m_inspector_pick_mode || m_inspector_pointer_blocked) {
         set_hovered({});
         return;
     }
@@ -228,7 +228,7 @@ void InputRouter::restore_focus(Node& subtree) {
 bool InputRouter::dispatch(UiEvent& event) {
     clear_inactive_targets();
 
-    if (m_debug_inspect_mode) {
+    if (m_inspector_pick_mode) {
         event.stop_propagation();
         return true;
     }

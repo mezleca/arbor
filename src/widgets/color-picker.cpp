@@ -217,8 +217,8 @@ private:
 
         const Rect popup_rect = layout().visual_rect();
 
-        surface().input_router().register_target(*this, popup_rect);
-        surface().input_router().register_blocker(*this, popup_rect);
+        owning_input_router().register_target(*this, popup_rect);
+        owning_input_router().register_blocker(*this, popup_rect);
 
         return true;
     }
@@ -346,6 +346,7 @@ ColorPickerWidget& ColorPickerWidget::set_label(std::string label, LabelPlacemen
     m_label_node->set_visible(!m_label_node->empty());
     m_label_placement = placement;
     set_label_layout(m_label_placement, m_label_spacing);
+    set_content_alignment(placement == LabelPlacement::Inline ? Anchor::CenterLeft : Anchor::TopLeft);
     return *this;
 }
 
