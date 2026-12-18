@@ -24,29 +24,35 @@ public:
 protected:
     void apply_theme_defaults(const Theme& theme) override {
         style()
-            .color(theme.text_color)
-            .background_color(theme.transparent)
             .padding(BoxInsets{theme.metrics.item_inner_spacing.x, theme.metrics.item_inner_spacing.y})
             .border(BorderEdge{0.0F, BorderType::None})
             .border_radius(theme.controls.rounding)
             .cursor(ImGuiMouseCursor_Hand);
 
         set_size({grow(), px(theme.controls.font_size + (theme.metrics.item_inner_spacing.y * 2.0F))});
+        update_interaction_style(theme);
     }
 
 private:
     friend class ContextMenuWidget;
 
-    void paint_surface(const PaintContext& context) const override {
-        const auto* current_theme = theme();
+    void update_interaction_style(const Theme& theme) override {
         const auto input = subtree_input_state();
-        if (current_theme == nullptr || !enabled() || (!input.active && !input.hovered)) {
-            Widget::paint_surface(context);
-            return;
+        const bool text_only = m_menu.root_menu().m_text_only_hover;
+        auto background = theme.transparent;
+        auto text_color = theme.text_color;
+        if (enabled()) {
+            if (text_only) {
+                if (input.hovered) text_color = theme.accent_hover_color;
+            } else if (input.active) {
+                background = theme.controls.active_color;
+            } else if (input.hovered) {
+                background = theme.controls.hover_color;
+            }
         }
 
-        const auto& controls = current_theme->controls;
-        context.painter.frame_surface(context.rect, context.style, input.active ? controls.active_color : controls.hover_color);
+        m_icon_color = theme.text_color;
+        style().color(text_color).background_color(background);
     }
 
     void mouse_move_event(UiEvent&) override {
@@ -94,7 +100,7 @@ private:
         if (m_menu.m_submenu_icon == nullptr) {
             context.painter.triangle(
                 {icon.min.x + (icon_size * 0.5F), icon.min.y + (icon_size * 0.5F)}, {icon_size * 0.5F, icon_size * 0.3F},
-                context.style.color().value, TriangleDirection::Right
+                m_icon_color, TriangleDirection::Right
             );
             return;
         }
@@ -103,13 +109,14 @@ private:
         const ImTextureID texture = m_menu.m_submenu_icon->get(native_icon.size());
         context.painter.draw_list().AddImageQuad(
             texture, native_icon.min, {native_icon.max.x, native_icon.min.y}, native_icon.max,
-            {native_icon.min.x, native_icon.max.y}, {0, 1}, {0, 0}, {1, 0}, {1, 1}, context.style.color().get_col()
+            {native_icon.min.x, native_icon.max.y}, {0, 1}, {0, 0}, {1, 0}, {1, 1}, ImGui::GetColorU32(m_icon_color.rgba())
         );
     }
 
     ContextMenuWidget& m_menu;
     std::string m_label;
     ContextMenuCallback m_callback;
+    Color m_icon_color;
     ContextMenuWidget* m_submenu = nullptr;
     bool m_close_on_activate = true;
     bool m_custom_content = false;
@@ -176,6 +183,24 @@ ContextMenuWidget& ContextMenuWidget::set_items(ContextMenuItems items) {
     }
 
     return *this;
+}
+
+ContextMenuWidget& ContextMenuWidget::set_text_only_hover(bool enabled) {
+    auto& root = root_menu();
+    if (root.m_text_only_hover == enabled) return *this;
+
+    root.m_text_only_hover = enabled;
+    root.refresh_item_colors();
+    return *this;
+}
+
+void ContextMenuWidget::refresh_item_colors() {
+    for (auto* item : m_items) {
+        item->refresh_interaction_style();
+        if (item->m_submenu != nullptr) {
+            item->m_submenu->refresh_item_colors();
+        }
+    }
 }
 
 ContextMenuWidget& ContextMenuWidget::set_submenu_icon(Texture* icon) {

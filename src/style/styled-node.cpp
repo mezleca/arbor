@@ -268,9 +268,16 @@ void StyledNode::advance_frame_state(float dt) {
 }
 
 void StyledNode::input_state_changed() {
-    if (!enabled()) return;
+    if (enabled()) update_cursor();
+    refresh_interaction_style();
+}
 
-    update_cursor();
+void StyledNode::disabled_changed() {
+    refresh_interaction_style();
+}
+
+void StyledNode::refresh_interaction_style() {
+    if (const auto* current_theme = theme()) update_interaction_style(*current_theme);
 }
 
 void StyledNode::update_cursor() {

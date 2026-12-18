@@ -119,6 +119,14 @@ namespace ui {
 
         void advance_frame_state(float dt) final;
         void input_state_changed() override;
+        void disabled_changed() override;
+
+        /// refreshes interaction styling when a widget-specific state changes, such as an open popup.
+        void refresh_interaction_style();
+
+        /// resolves interaction styling after input or enabled state changes. call from theme defaults to refresh theme colors.
+        virtual void update_interaction_style(const Theme&) {}
+
         void draw_before() override;
         void draw_after() override;
 

@@ -44,6 +44,7 @@ namespace ui {
 
     protected:
         void apply_theme_defaults(const Theme& theme) override;
+        void update_interaction_style(const Theme& theme) override;
 
     private:
         void click_event(UiEvent&) override;

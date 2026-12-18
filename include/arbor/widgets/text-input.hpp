@@ -95,7 +95,7 @@ namespace ui {
     protected:
         void apply_theme_defaults(const Theme& theme) override;
         void event(UiEvent& event) override;
-        void input_state_changed() override;
+        void update_interaction_style(const Theme& theme) override;
         /// updates the field background, border, and icon tint for the current input state and theme.
         virtual void update_frame_appearance(const Theme& theme);
         Rect hit_rect(Rect visual_rect) const override;

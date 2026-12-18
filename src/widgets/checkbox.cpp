@@ -18,29 +18,40 @@ public:
         animator().animate().to(m_feedback, 1.0f).to(m_feedback, 0.0f, {0.16f, easing::out_quad});
     }
 
-private:
-    void paint_surface(const PaintContext& context) const override {
-        const auto* current_theme = theme();
-        if (current_theme == nullptr || !m_owner.enabled()) {
-            Container::paint_surface(context);
-            return;
-        }
+    void update_colors(const Theme& theme) {
+        m_background.reset();
+        m_border.reset();
+        m_flash_color.reset();
+        if (!m_owner.enabled()) return;
 
-        const auto& controls = current_theme->controls;
         const auto input = m_owner.input_state();
         if (input.active) {
-            context.painter.frame_surface(context.rect, context.style, controls.active_color, current_theme->accent_color);
+            m_background = theme.controls.active_color;
+            m_border = theme.accent_color;
             return;
         }
 
-        const Color& base = input.hovered ? controls.hover_color : context.style.background_color().value;
-        const std::optional<Color> border = input.hovered ? std::optional{current_theme->accent_hover_color} : std::nullopt;
-        context.painter.frame_surface(
-            context.rect, context.style, interpolate_color(base, controls.active_color, m_feedback), border
-        );
+        if (input.hovered) {
+            m_background = theme.controls.hover_color;
+            m_border = theme.accent_hover_color;
+        }
+        m_flash_color = theme.controls.active_color;
+    }
+
+private:
+    void paint_surface(const PaintContext& context) const override {
+        auto background = m_background;
+        if (m_flash_color && m_feedback != 0.0f) {
+            const auto& base = background ? *background : context.style.background_color().value;
+            background = interpolate_color(base, *m_flash_color, m_feedback);
+        }
+        context.painter.frame_surface(context.rect, context.style, background, m_border);
     }
 
     const CheckboxWidget& m_owner;
+    std::optional<Color> m_background;
+    std::optional<Color> m_border;
+    std::optional<Color> m_flash_color;
     float m_feedback = 0.0f;
 };
 
@@ -75,6 +86,11 @@ void CheckboxWidget::apply_theme_defaults(const Theme& theme) {
     m_fill_node->style().background_color(theme.controls.mark_color).border(BorderEdge{0.0F, BorderType::None});
 
     update_shape();
+    update_interaction_style(theme);
+}
+
+void CheckboxWidget::update_interaction_style(const Theme& theme) {
+    m_frame_node->update_colors(theme);
 }
 
 CheckboxWidget& CheckboxWidget::set_label(std::string label, LabelPlacement placement) {

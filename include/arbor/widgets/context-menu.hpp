@@ -43,6 +43,7 @@ namespace ui {
         ContextMenuWidget& set_items(ContextMenuItems items);
         ContextMenuWidget& set_submenu_icon(Texture* icon);
         ContextMenuWidget& set_submenu_icon(TextureHandle icon);
+        ContextMenuWidget& set_text_only_hover(bool enabled);
 
         /// sets the delay counted from menu activation before an outside pointer position can close it.
         ContextMenuWidget& set_hover_close_delay(float seconds);
@@ -78,6 +79,7 @@ namespace ui {
         void on_draw_end() override;
 
         void activate_item(ContextMenuItemNode& item);
+        void refresh_item_colors();
         void open_submenu(ContextMenuItemNode& item);
         void update_pointer_hover(ImVec2 position);
         void update_submenu_hover(ImVec2 position);
@@ -93,6 +95,7 @@ namespace ui {
         bool m_open = false;
         bool m_closing = false;
         bool m_pointer_was_inside = false;
+        bool m_text_only_hover = false;
         float m_hover_close_delay_duration = 1.0F;
         float m_hover_close_delay = 0.0F;
     };

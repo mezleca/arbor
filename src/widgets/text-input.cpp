@@ -203,15 +203,12 @@ void TextInputWidget::apply_theme_defaults(const Theme& theme) {
     m_icon_node->style().color(theme.text_secondary_color);
 
     if (const auto input = input_state(); input.hovered || input.active || input.focused) {
-        update_frame_appearance(theme);
+        update_interaction_style(theme);
     }
 }
 
-void TextInputWidget::input_state_changed() {
-    Container::input_state_changed();
-    if (const auto* current_theme = theme()) {
-        update_frame_appearance(*current_theme);
-    }
+void TextInputWidget::update_interaction_style(const Theme& theme) {
+    update_frame_appearance(theme);
 }
 
 void TextInputWidget::update_frame_appearance(const Theme& theme) {

@@ -103,18 +103,28 @@ class ui::ColorPickerPreviewNode final : public Widget {
 public:
     explicit ColorPickerPreviewNode(ColorPickerWidget& owner) : Widget("preview", "ColorPickerPreview"), m_owner(owner) {}
 
+    using Widget::refresh_interaction_style;
+
 private:
-    void paint_surface(const PaintContext& context) const override {
-        std::optional<Color> border;
-        if (const auto* current_theme = theme(); current_theme != nullptr && enabled()) {
+    void apply_theme_defaults(const Theme& theme) override {
+        Widget::apply_theme_defaults(theme);
+        update_interaction_style(theme);
+    }
+
+    void update_interaction_style(const Theme& theme) override {
+        m_border.reset();
+        if (enabled()) {
             const auto input = subtree_input_state();
             if (m_owner.is_open() || input.active) {
-                border = current_theme->accent_color;
+                m_border = theme.accent_color;
             } else if (input.hovered) {
-                border = current_theme->accent_hover_color;
+                m_border = theme.accent_hover_color;
             }
         }
-        context.painter.frame_surface(context.rect, context.style, m_owner.m_value.value(), border);
+    }
+
+    void paint_surface(const PaintContext& context) const override {
+        context.painter.frame_surface(context.rect, context.style, m_owner.m_value.value(), m_border);
     }
 
     void click_event(UiEvent& event) override {
@@ -130,6 +140,7 @@ private:
     }
 
     ColorPickerWidget& m_owner;
+    std::optional<Color> m_border;
 };
 
 class ui::ColorPickerControlsNode final : public Widget {
@@ -391,12 +402,14 @@ void ColorPickerWidget::open() {
     }
 
     m_open = true;
+    m_preview->refresh_interaction_style();
     m_popup->sync_hex();
     m_popup->open_popup();
 }
 
 void ColorPickerWidget::close() {
     m_open = false;
+    m_preview->refresh_interaction_style();
     m_popup->close_popup();
 }
 

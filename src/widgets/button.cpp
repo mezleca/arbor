@@ -35,6 +35,7 @@ ButtonWidget& ButtonWidget::set_text_overflow(TextOverflow overflow) {
 
 ButtonWidget& ButtonWidget::set_highlight_color(std::optional<Color> color) {
     m_highlight_color = std::move(color);
+    refresh_interaction_style();
     return *this;
 }
 
@@ -83,7 +84,7 @@ ImVec2 ButtonWidget::measure_content(ImVec2 available) const {
 
 Color ButtonWidget::frame_background() const {
     const auto background = background_colors(computed_style());
-    if (!enabled() || !background.flash || m_click_feedback == 0.0f) {
+    if (!m_flash_enabled || !background.flash || m_click_feedback == 0.0f) {
         return background.current;
     }
 
@@ -92,29 +93,33 @@ Color ButtonWidget::frame_background() const {
 
 buttonBackground ButtonWidget::background_colors(const ComputedStyle& current_style) const {
     const Color& background = current_style.background_color().value;
-    if (!enabled() || !m_highlight_color) {
+    if (!m_flash_enabled || !m_highlight_color) {
         return {background, std::nullopt};
     }
 
-    const auto input = subtree_input_state();
-    if (input.hovered || input.active) {
+    if (m_highlight_active) {
         return {*m_highlight_color, std::nullopt};
     }
 
     return {background, m_highlight_color};
 }
 
-void ButtonWidget::paint_surface(const PaintContext& context) const {
-    std::optional<Color> border;
-    if (const auto* current_theme = theme(); current_theme != nullptr && enabled()) {
-        const auto input = subtree_input_state();
+void ButtonWidget::update_interaction_style(const Theme& theme) {
+    const auto input = subtree_input_state();
+    m_flash_enabled = enabled();
+    m_highlight_active = input.hovered || input.active;
+    m_interaction_border.reset();
+    if (m_flash_enabled) {
         if (input.focused || input.active) {
-            border = current_theme->accent_color;
+            m_interaction_border = theme.accent_color;
         } else if (input.hovered) {
-            border = current_theme->accent_hover_color;
+            m_interaction_border = theme.accent_hover_color;
         }
     }
-    context.painter.frame_surface(context.rect, context.style, frame_background(), border);
+}
+
+void ButtonWidget::paint_surface(const PaintContext& context) const {
+    context.painter.frame_surface(context.rect, context.style, frame_background(), m_interaction_border);
 }
 
 void ButtonWidget::paint_content(const PaintContext& context) {

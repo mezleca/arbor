@@ -42,6 +42,7 @@ namespace ui {
 
     protected:
         void apply_theme_defaults(const Theme& theme) override;
+        void update_interaction_style(const Theme& theme) override;
         void click_event(UiEvent&) override;
         void mouse_press_event(UiEvent& event) override;
         void key_press_event(UiEvent& event) override;
@@ -62,6 +63,9 @@ namespace ui {
         ImVec2 m_text_alignment{0.5F, 0.5F};
         TextOverflow m_text_overflow = TextOverflow::Clip;
         std::optional<Color> m_highlight_color;
+        std::optional<Color> m_interaction_border;
+        bool m_highlight_active = false;
+        bool m_flash_enabled = false;
         float m_click_feedback = 0.0f;
     };
 

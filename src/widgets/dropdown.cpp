@@ -49,7 +49,10 @@ public:
         set_text(option.label);
         set_enabled(option.enabled);
         set_tooltip(option.description);
+        refresh_interaction_style();
     }
+
+    using Widget::refresh_interaction_style;
 
     bool accepts_input() const override {
         return m_owner.is_open() && ButtonWidget::accepts_input();
@@ -68,20 +71,26 @@ protected:
         set_highlight_color(theme.controls.hover_color);
     }
 
+    void update_interaction_style(const Theme& theme) override {
+        ButtonWidget::update_interaction_style(theme);
+        const auto input = input_state();
+        const bool selected = m_index < m_owner.m_options.size() && m_owner.m_options[m_index].value == m_owner.m_value.value();
+        m_selected_background.reset();
+        if (enabled() && selected && !input.hovered && !input.active && !input.focused) {
+            m_selected_background = theme.controls.active_color;
+        }
+    }
+
     buttonBackground background_colors(const ComputedStyle& style) const override {
         auto background = ButtonWidget::background_colors(style);
-        const auto* current_theme = theme();
-        const auto input = input_state();
-        const bool selected = m_owner.m_options[m_index].value == m_owner.m_value.value();
-        if (current_theme != nullptr && enabled() && selected && !input.hovered && !input.active && !input.focused) {
-            background.current = current_theme->controls.active_color;
-        }
+        if (m_selected_background) background.current = *m_selected_background;
         return background;
     }
 
 private:
     DropdownWidget& m_owner;
     std::size_t m_index;
+    std::optional<Color> m_selected_background;
 };
 
 class ui::DropdownTrigger final : public Widget {
@@ -90,7 +99,14 @@ public:
         set_size({grow(), fit()});
     }
 
+    using Widget::refresh_interaction_style;
+
 private:
+    void apply_theme_defaults(const Theme& theme) override {
+        Widget::apply_theme_defaults(theme);
+        update_interaction_style(theme);
+    }
+
     std::string_view preview() const {
         const DropdownOption* selected = m_owner.selected_option();
         return selected == nullptr ? std::string_view(m_owner.m_placeholder) : std::string_view(selected->label);
@@ -143,20 +159,21 @@ private:
         );
     }
 
-    void paint_surface(const PaintContext& context) const override {
-        const auto* current_theme = theme();
+    void update_interaction_style(const Theme& theme) override {
         const auto input = subtree_input_state();
-        if (current_theme == nullptr || !enabled() || (!m_owner.is_open() && !input.hovered && !input.active)) {
-            Widget::paint_surface(context);
-            return;
+        const bool active = m_owner.is_open() || input.active;
+        m_background.reset();
+        if (enabled() && (active || input.hovered)) {
+            m_background = active ? theme.controls.active_color : theme.controls.hover_color;
         }
+    }
 
-        const auto& controls = current_theme->controls;
-        const auto& background = m_owner.is_open() || input.active ? controls.active_color : controls.hover_color;
-        context.painter.frame_surface(context.rect, context.style, background);
+    void paint_surface(const PaintContext& context) const override {
+        context.painter.frame_surface(context.rect, context.style, m_background);
     }
 
     DropdownWidget& m_owner;
+    std::optional<Color> m_background;
 };
 
 DropdownBody::DropdownBody(DropdownWidget& owner) : LayerContainer("body", LayerMode::Popup, "DropdownBody"), m_owner(owner) {
@@ -256,6 +273,7 @@ void DropdownWidget::open() {
 
     option_list();
     m_visibility = DropdownVisibility::Open;
+    m_trigger->refresh_interaction_style();
     m_body->open_popup();
 
     m_body->set_input_enabled(true);
@@ -268,6 +286,7 @@ void DropdownWidget::close() {
     }
 
     m_visibility = DropdownVisibility::Closing;
+    m_trigger->refresh_interaction_style();
     auto& router = owning_input_router();
     if (m_body->contains(router.focused_node())) router.set_focus(m_trigger);
 
@@ -485,5 +504,8 @@ void DropdownWidget::navigate(int direction) {
 void DropdownWidget::on_update(float) {
     if (m_display_value == m_value.value()) return;
     m_display_value = m_value.value();
+    for (const auto& row : m_option_list->children()) {
+        if (auto* option = dynamic_cast<DropdownOptionNode*>(row.get())) option->refresh_interaction_style();
+    }
     invalidate_measure();
 }
