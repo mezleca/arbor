@@ -57,7 +57,7 @@ namespace ui {
         ContextMenuWidget& set_widget_style(std::optional<ContextMenuStyle> style);
         const ContextMenuStyle& widget_style() const;
 
-        /// sets the delay counted from menu activation before an outside pointer position can close it.
+        /// sets how long the pointer must stay outside the menu before it closes.
         ContextMenuWidget& set_hover_close_delay(float seconds);
 
         void open();
@@ -92,8 +92,8 @@ namespace ui {
 
         void activate_item(ContextMenuItemNode& item);
         void open_submenu(ContextMenuItemNode& item);
-        void update_pointer_hover(ImVec2 position);
-        void update_submenu_hover(ImVec2 position);
+        void update_pointer_hover(ImVec2 position, float dt = 0.0f);
+        void update_submenu_hover(ImVec2 position, float dt);
         void activate();
         static void position_submenu(ContextMenuWidget& submenu, const ContextMenuItemNode& item);
         bool contains_open_menu(ImVec2 position) const;
@@ -110,6 +110,6 @@ namespace ui {
         bool m_pointer_was_inside = false;
         bool m_text_only_hover = false;
         float m_hover_close_delay_duration = 1.0F;
-        float m_hover_close_delay = 0.0F;
+        float m_outside_time = 0.0f;
     };
 } // namespace ui

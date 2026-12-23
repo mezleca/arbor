@@ -307,7 +307,7 @@ void ContextMenuWidget::activate() {
 
     m_closing = false;
     m_open = true;
-    m_hover_close_delay = m_hover_close_delay_duration;
+    m_outside_time = 0.0f;
     if (m_parent_menu == nullptr) {
         m_pointer_was_inside = false;
     }
@@ -339,10 +339,8 @@ void ContextMenuWidget::cancel_close() {
 }
 
 void ContextMenuWidget::on_update(float dt) {
-    m_hover_close_delay = std::max(0.0F, m_hover_close_delay - dt);
-
     if (m_parent_menu == nullptr && m_open && ImGui::GetCurrentContext() != nullptr) {
-        update_pointer_hover(ImGui::GetIO().MousePos);
+        update_pointer_hover(ImGui::GetIO().MousePos, std::max(0.0f, dt));
     }
 
     if (m_closing && opacity() <= VISIBILITY_OPACITY_THRESHOLD) {
@@ -450,19 +448,21 @@ void ContextMenuWidget::open_submenu(ContextMenuItemNode& item) {
     item.m_submenu->activate();
 }
 
-void ContextMenuWidget::update_pointer_hover(ImVec2 position) {
+void ContextMenuWidget::update_pointer_hover(ImVec2 position, float dt) {
     if (contains_open_menu(position)) {
         m_pointer_was_inside = true;
-        update_submenu_hover(position);
+        m_outside_time = 0.0f;
+        update_submenu_hover(position, dt);
         return;
     }
 
-    if (m_pointer_was_inside && m_hover_close_delay <= 0.0F) {
-        close();
-    }
+    if (!m_pointer_was_inside) return;
+
+    m_outside_time += dt;
+    if (m_outside_time >= m_hover_close_delay_duration) close();
 }
 
-void ContextMenuWidget::update_submenu_hover(ImVec2 position) {
+void ContextMenuWidget::update_submenu_hover(ImVec2 position, float dt) {
     for (ContextMenuItemNode* item : m_items) {
         ContextMenuWidget* submenu = item->m_submenu;
         if (submenu == nullptr || !submenu->is_open()) {
@@ -477,9 +477,12 @@ void ContextMenuWidget::update_submenu_hover(ImVec2 position) {
         };
 
         // keep the submenu open while the pointer crosses the space between the item and its submenu.
-        if (submenu->m_hover_close_delay <= 0.0F && !item_rect.contains(position) && !submenu_gap.contains(position) &&
-            !submenu->contains_open_menu(position)) {
-            submenu->close();
+        if (item_rect.contains(position) || submenu_gap.contains(position) || submenu->contains_open_menu(position)) {
+            submenu->m_outside_time = 0.0f;
+            submenu->update_submenu_hover(position, dt);
+        } else {
+            submenu->m_outside_time += dt;
+            if (submenu->m_outside_time >= submenu->m_hover_close_delay_duration) submenu->close();
         }
     }
 }

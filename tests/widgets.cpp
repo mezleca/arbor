@@ -812,11 +812,20 @@ TEST_CASE("context menu clamps its position and fades out", "[ContextMenuWidget]
     ImGui::GetIO().MousePos = ui_test::center(second_item);
     ui_test::draw_surface(surface, 0.01F);
 
-    ImGui::GetIO().MousePos = {0.0F, 0.0F};
-    ui_test::draw_surface(surface, 0.78F);
+    menu.set_hover_close_delay(2.0f);
+    const auto inside = ui_test::center(second_item);
+    const ImVec2 outside{0.0f, 0.0f};
+    ImGui::GetIO().MousePos = outside;
+    ui_test::draw_surface(surface, 1.5f);
     REQUIRE(menu.is_open());
 
-    ui_test::draw_surface(surface, 0.02F);
+    ImGui::GetIO().MousePos = inside;
+    ui_test::draw_surface(surface, 0.1f);
+    ImGui::GetIO().MousePos = outside;
+    ui_test::draw_surface(surface, 1.5f);
+    REQUIRE(menu.is_open());
+
+    ui_test::draw_surface(surface, 0.5f);
     REQUIRE_FALSE(menu.is_open());
     ui_test::draw_surface(surface, 0.2F);
     REQUIRE_FALSE(menu.visible());
@@ -923,7 +932,7 @@ TEST_CASE("context menu opens a submenu when its parent is hovered", "[ContextMe
     );
     surface.dispatch(leave_item);
     ImGui::GetIO().MousePos = leave_item.position;
-    ui_test::draw_surface(surface, 0.81F);
+    ui_test::draw_surface(surface, 1.0f);
     ui_test::draw_surface(surface, 0.0F);
     REQUIRE_FALSE(submenu->is_open());
 
@@ -934,7 +943,7 @@ TEST_CASE("context menu opens a submenu when its parent is hovered", "[ContextMe
     REQUIRE(submenu->is_open());
 
     ImGui::GetIO().MousePos = {460.0F, 220.0F};
-    ui_test::draw_surface(surface, 0.2F);
+    ui_test::draw_surface(surface, 1.0f);
     REQUIRE_FALSE(submenu->is_open());
     REQUIRE_FALSE(menu.is_open());
 }
