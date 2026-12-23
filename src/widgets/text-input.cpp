@@ -11,6 +11,17 @@
 
 using namespace ui;
 
+TextInputStyle TextInputStyle::from_theme(const Theme& theme) {
+    return {
+        .hover_background = theme.controls.hover_color,
+        .focus_background = theme.controls.active_color,
+        .hover_border = theme.accent_hover_color,
+        .focus_border = theme.accent_color,
+        .icon = theme.text_secondary_color,
+        .highlighted_icon = theme.text_color,
+    };
+}
+
 class ui::TextInputFieldNode final : public StyledNode {
 public:
     explicit TextInputFieldNode(TextInputWidget& owner) : StyledNode("text", "TextInput"), m_owner(owner) {
@@ -182,6 +193,7 @@ void TextInputWidget::event(UiEvent& event) {
 
 void TextInputWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
+    m_widget_style.set_default(TextInputStyle::from_theme(theme));
     style().font_size(theme.controls.font_size).padding({}).border(BorderEdge{0.0f, BorderType::None});
 
     m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
@@ -200,36 +212,45 @@ void TextInputWidget::apply_theme_defaults(const Theme& theme) {
     m_leading->set_spacing(theme.metrics.item_inner_spacing.x);
     m_trailing->set_spacing(theme.metrics.item_inner_spacing.x);
     m_icon_node->set_size({px(18.0F), px(18.0F)});
-    m_icon_node->style().color(theme.text_secondary_color);
-
-    if (const auto input = input_state(); input.hovered || input.active || input.focused) {
-        update_interaction_style(theme);
-    }
+    m_last_icon_color.reset();
 }
 
-void TextInputWidget::update_interaction_style(const Theme& theme) {
-    update_frame_appearance(theme);
+TextInputWidget& TextInputWidget::set_widget_style(std::optional<TextInputStyle> style) {
+    m_widget_style.set_override(std::move(style));
+    return *this;
 }
 
-void TextInputWidget::update_frame_appearance(const Theme& theme) {
-    constexpr TransitionSpec transition{0.25f, easing::out_quad};
+const TextInputStyle& TextInputWidget::widget_style() const {
+    return m_widget_style.get();
+}
+
+void TextInputWidget::on_update(float) {
     const auto input = input_state();
-    const bool focused = enabled() && (input.active || input.focused);
+    const auto& colors = widget_style();
+    const bool focused = enabled() && (input.focused || input.active);
     const bool hovered = enabled() && input.hovered;
-    auto animation = frame().animate();
-    if (focused) {
-        animation.to(StyleAnimationProperty::BackgroundColor, theme.controls.active_color, transition)
-            .to(StyleAnimationProperty::BorderColor, theme.accent_color, transition);
-    } else if (hovered) {
-        animation.to(StyleAnimationProperty::BackgroundColor, theme.controls.hover_color, transition)
-            .to(StyleAnimationProperty::BorderColor, theme.accent_hover_color, transition);
-    } else {
-        animation.release(StyleAnimationProperty::BackgroundColor, transition)
-            .release(StyleAnimationProperty::BorderColor, transition);
-    }
+    const auto update_color = [&](StyleAnimationProperty property, std::optional<Color>& current, const std::optional<Color>& target) {
+        if (current == target) return;
+        auto animation = frame().animate();
+        if (target) {
+            animation.to(property, *target, colors.transition);
+        } else {
+            animation.release(property, colors.transition);
+        }
+        current = target;
+    };
 
-    const auto& tint = hovered || (enabled() && input.active) ? theme.text_color : theme.text_secondary_color;
-    icon().style().color(tint);
+    update_color(StyleAnimationProperty::BackgroundColor, m_interaction_background,
+                 focused ? colors.focus_background : hovered ? colors.hover_background : std::nullopt);
+    update_color(StyleAnimationProperty::BorderColor, m_interaction_border,
+                 focused ? colors.focus_border : hovered ? colors.hover_border : std::nullopt);
+
+    const auto& tint = hovered || (enabled() && input.active) ? colors.highlighted_icon : colors.icon;
+    // preserve direct icon styling until the interaction tint changes
+    if (!m_last_icon_color || !transition_values_equal(*m_last_icon_color, tint)) {
+        m_icon_node->style().color(tint);
+        m_last_icon_color = tint;
+    }
 }
 
 Rect TextInputWidget::hit_rect(Rect) const {

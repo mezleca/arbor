@@ -2,6 +2,7 @@
 
 #include <arbor/imgui/painter.hpp>
 #include <arbor/layout/layer-container.hpp>
+#include <arbor/style/motion.hpp>
 #include <arbor/style/theme.hpp>
 #include <arbor/surface.hpp>
 #include <arbor/widgets/text-input.hpp>
@@ -16,6 +17,10 @@
 #include <utility>
 
 using namespace ui;
+
+ColorPickerStyle ColorPickerStyle::from_theme(const Theme& theme) {
+    return {.hover_border = theme.accent_hover_color, .active_border = theme.accent_color};
+}
 
 static float saturate(float value) {
     return std::clamp(value, 0.0F, 1.0F);
@@ -103,28 +108,25 @@ class ui::ColorPickerPreviewNode final : public Widget {
 public:
     explicit ColorPickerPreviewNode(ColorPickerWidget& owner) : Widget("preview", "ColorPickerPreview"), m_owner(owner) {}
 
-    using Widget::refresh_interaction_style;
-
 private:
-    void apply_theme_defaults(const Theme& theme) override {
-        Widget::apply_theme_defaults(theme);
-        update_interaction_style(theme);
-    }
-
-    void update_interaction_style(const Theme& theme) override {
-        m_border.reset();
+    Color border(const ComputedStyle& base) const {
         if (enabled()) {
             const auto input = subtree_input_state();
-            if (m_owner.is_open() || input.active) {
-                m_border = theme.accent_color;
-            } else if (input.hovered) {
-                m_border = theme.accent_hover_color;
-            }
+            const auto& colors = m_owner.widget_style();
+            if ((m_owner.is_open() || input.active) && colors.active_border) return *colors.active_border;
+            if (input.hovered && colors.hover_border) return *colors.hover_border;
         }
+        return base.border_color().value;
+    }
+
+    void on_update(float dt) override {
+        const auto transition = m_owner.widget_style().transition;
+        m_border.update(border(computed_style()), transition, dt);
     }
 
     void paint_surface(const PaintContext& context) const override {
-        context.painter.frame_surface(context.rect, context.style, m_owner.m_value.value(), m_border);
+        const Color current = m_border.sample(border(context.style), m_owner.widget_style().transition);
+        context.painter.frame_surface(context.rect, context.style, m_owner.m_value.value(), current);
     }
 
     void click_event(UiEvent& event) override {
@@ -140,7 +142,7 @@ private:
     }
 
     ColorPickerWidget& m_owner;
-    std::optional<Color> m_border;
+    StyleMotion<Color> m_border;
 };
 
 class ui::ColorPickerControlsNode final : public Widget {
@@ -363,6 +365,7 @@ ColorPickerWidget& ColorPickerWidget::set_label(std::string label, LabelPlacemen
 
 void ColorPickerWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
+    m_widget_style.set_default(ColorPickerStyle::from_theme(theme));
     m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
     set_label_layout(m_label_placement, m_label_spacing);
 
@@ -386,6 +389,15 @@ void ColorPickerWidget::apply_theme_defaults(const Theme& theme) {
         .cursor(ImGuiMouseCursor_Hand);
 }
 
+ColorPickerWidget& ColorPickerWidget::set_widget_style(std::optional<ColorPickerStyle> style) {
+    m_widget_style.set_override(std::move(style));
+    return *this;
+}
+
+const ColorPickerStyle& ColorPickerWidget::widget_style() const {
+    return m_widget_style.get();
+}
+
 bool ColorPickerWidget::set_color(const Color& color) {
     if (!m_value.set(color)) {
         return false;
@@ -402,14 +414,12 @@ void ColorPickerWidget::open() {
     }
 
     m_open = true;
-    m_preview->refresh_interaction_style();
     m_popup->sync_hex();
     m_popup->open_popup();
 }
 
 void ColorPickerWidget::close() {
     m_open = false;
-    m_preview->refresh_interaction_style();
     m_popup->close_popup();
 }
 

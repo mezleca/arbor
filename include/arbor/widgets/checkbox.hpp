@@ -3,6 +3,7 @@
 #include "widget.hpp"
 #include "box.hpp"
 #include "value.hpp"
+#include "../style/widget-style.hpp"
 
 #include <cstdint>
 #include <string>
@@ -14,6 +15,19 @@ namespace ui {
     enum class CheckboxType : uint8_t {
         Standard,
         Radio,
+    };
+
+    struct CheckboxStyle {
+        Color mark;
+        std::optional<Color> hover_background;
+        std::optional<Color> pressed_background;
+        std::optional<Color> hover_border;
+        std::optional<Color> pressed_border;
+        std::optional<Color> flash;
+        TransitionSpec transition{};
+        TransitionSpec flash_decay{0.16f, easing::out_quad};
+
+        static CheckboxStyle from_theme(const Theme& theme);
     };
 
     class CheckboxWidget : public Widget {
@@ -32,7 +46,8 @@ namespace ui {
         CheckboxWidget& set_label_clickable(bool clickable);
         CheckboxWidget& set_type(CheckboxType type);
         CheckboxWidget& set_box_size(float size);
-        CheckboxWidget& set_mark_color(const Color& color);
+        CheckboxWidget& set_widget_style(std::optional<CheckboxStyle> style);
+        const CheckboxStyle& widget_style() const;
 
         StyledNode& frame();
         const StyledNode& frame() const;
@@ -44,7 +59,6 @@ namespace ui {
 
     protected:
         void apply_theme_defaults(const Theme& theme) override;
-        void update_interaction_style(const Theme& theme) override;
 
     private:
         void click_event(UiEvent&) override;
@@ -53,6 +67,7 @@ namespace ui {
         void update_shape();
 
         WidgetValue<bool> m_value;
+        WidgetStyle<CheckboxStyle> m_widget_style;
         Container* m_box_node = nullptr;
         CheckboxFrame* m_frame_node = nullptr;
         BoxWidget* m_fill_node = nullptr;

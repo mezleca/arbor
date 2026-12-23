@@ -18,7 +18,14 @@ protected:
             .background_color(theme.background_tertiary_color)
             .border(BorderEdge{theme.controls.border_thickness, BorderType::Dashed})
             .border_color(theme.controls.border_color);
-        set_highlight_color(theme.background_secondary_color);
+    }
+
+    ButtonStyle default_widget_style(const Theme& theme) const override {
+        auto appearance = ButtonStyle::from_theme(theme);
+        appearance.hover_background = theme.background_secondary_color;
+        appearance.pressed_background = theme.background_secondary_color;
+        appearance.flash = theme.background_secondary_color;
+        return appearance;
     }
 };
 

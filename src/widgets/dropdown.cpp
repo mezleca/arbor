@@ -12,6 +12,14 @@
 
 using namespace ui;
 
+DropdownStyle DropdownStyle::from_theme(const Theme& theme) {
+    return {
+        .hover_background = theme.controls.hover_color,
+        .active_background = theme.controls.active_color,
+        .selected_option_background = theme.controls.active_color,
+    };
+}
+
 class ui::DropdownBody final : public LayerContainer {
 public:
     explicit DropdownBody(DropdownWidget& owner);
@@ -49,10 +57,7 @@ public:
         set_text(option.label);
         set_enabled(option.enabled);
         set_tooltip(option.description);
-        refresh_interaction_style();
     }
-
-    using Widget::refresh_interaction_style;
 
     bool accepts_input() const override {
         return m_owner.is_open() && ButtonWidget::accepts_input();
@@ -60,37 +65,31 @@ public:
 
 protected:
     void apply_theme_defaults(const Theme& theme) override {
+        ButtonWidget::apply_theme_defaults(theme);
         style()
+            .font_size(0.0f)
             .color(theme.text_color)
             .background_color(theme.transparent)
             .padding({10.0F, 4.0F})
             .border(BorderEdge{0.0F, BorderType::None})
             .border_radius(0.0f)
             .cursor(ImGuiMouseCursor_Hand);
-
-        set_highlight_color(theme.controls.hover_color);
     }
 
-    void update_interaction_style(const Theme& theme) override {
-        ButtonWidget::update_interaction_style(theme);
+    ButtonAppearance resolve_appearance(const ComputedStyle& base) const override {
+        auto appearance = ButtonWidget::resolve_appearance(base);
         const auto input = input_state();
-        const bool selected = m_index < m_owner.m_options.size() && m_owner.m_options[m_index].value == m_owner.m_value.value();
-        m_selected_background.reset();
-        if (enabled() && selected && !input.hovered && !input.active && !input.focused) {
-            m_selected_background = theme.controls.active_color;
+        const auto& selected_background = m_owner.widget_style().selected_option_background;
+        if (selected_background && enabled() && !input.hovered && !input.active && !input.focused &&
+            m_index < m_owner.m_options.size() && m_owner.m_options[m_index].value == m_owner.m_value.value()) {
+            appearance.background = *selected_background;
         }
-    }
-
-    buttonBackground background_colors(const ComputedStyle& style) const override {
-        auto background = ButtonWidget::background_colors(style);
-        if (m_selected_background) background.current = *m_selected_background;
-        return background;
+        return appearance;
     }
 
 private:
     DropdownWidget& m_owner;
     std::size_t m_index;
-    std::optional<Color> m_selected_background;
 };
 
 class ui::DropdownTrigger final : public Widget {
@@ -99,14 +98,7 @@ public:
         set_size({grow(), fit()});
     }
 
-    using Widget::refresh_interaction_style;
-
 private:
-    void apply_theme_defaults(const Theme& theme) override {
-        Widget::apply_theme_defaults(theme);
-        update_interaction_style(theme);
-    }
-
     std::string_view preview() const {
         const DropdownOption* selected = m_owner.selected_option();
         return selected == nullptr ? std::string_view(m_owner.m_placeholder) : std::string_view(selected->label);
@@ -132,48 +124,49 @@ private:
 
         if (m_owner.is_open()) {
             m_owner.close();
-            if (m_owner.m_body->native_popup_open()) {
-                {
-                    return;
-                }
-            }
+            if (m_owner.m_body->native_popup_open()) return;
         }
         m_owner.open();
     }
 
     void paint_content(const PaintContext& context) override {
         if (!children().empty()) return;
-        const ComputedStyle& current_style = context.style;
+        const Color& text_color = context.style.color().value;
         const std::string_view text = preview();
         const ImVec2 text_size = context.painter.text_size(text);
         const Rect content = context.content_rect;
 
-        context.painter.text(
-            {content.min.x, content.min.y + ((content.size().y - text_size.y) * 0.5F)}, current_style.color().value, text
-        );
+        context.painter.text({content.min.x, content.min.y + ((content.size().y - text_size.y) * 0.5F)}, text_color, text);
 
         context.painter.triangle(
             {content.max.x - (DropdownWidget::ARROW_SIZE.x * 0.5f), content.min.y + (content.size().y * 0.5f)},
-            DropdownWidget::ARROW_SIZE, current_style.color().value,
-            m_owner.is_open() ? TriangleDirection::Up : TriangleDirection::Down
+            DropdownWidget::ARROW_SIZE, text_color, m_owner.is_open() ? TriangleDirection::Up : TriangleDirection::Down
         );
     }
 
-    void update_interaction_style(const Theme& theme) override {
+    Color background(const ComputedStyle& base) const {
         const auto input = subtree_input_state();
         const bool active = m_owner.is_open() || input.active;
-        m_background.reset();
-        if (enabled() && (active || input.hovered)) {
-            m_background = active ? theme.controls.active_color : theme.controls.hover_color;
+        if (enabled()) {
+            const auto& colors = m_owner.widget_style();
+            if (active && colors.active_background) return *colors.active_background;
+            if (input.hovered && colors.hover_background) return *colors.hover_background;
         }
+        return base.background_color().value;
+    }
+
+    void on_update(float dt) override {
+        const auto transition = m_owner.widget_style().transition;
+        m_background.update(background(computed_style()), transition, dt);
     }
 
     void paint_surface(const PaintContext& context) const override {
-        context.painter.frame_surface(context.rect, context.style, m_background);
+        const Color current = m_background.sample(background(context.style), m_owner.widget_style().transition);
+        context.painter.frame_surface(context.rect, context.style, current);
     }
 
     DropdownWidget& m_owner;
-    std::optional<Color> m_background;
+    StyleMotion<Color> m_background;
 };
 
 DropdownBody::DropdownBody(DropdownWidget& owner) : LayerContainer("body", LayerMode::Popup, "DropdownBody"), m_owner(owner) {
@@ -273,7 +266,6 @@ void DropdownWidget::open() {
 
     option_list();
     m_visibility = DropdownVisibility::Open;
-    m_trigger->refresh_interaction_style();
     m_body->open_popup();
 
     m_body->set_input_enabled(true);
@@ -286,7 +278,6 @@ void DropdownWidget::close() {
     }
 
     m_visibility = DropdownVisibility::Closing;
-    m_trigger->refresh_interaction_style();
     auto& router = owning_input_router();
     if (m_body->contains(router.focused_node())) router.set_focus(m_trigger);
 
@@ -378,6 +369,7 @@ bool DropdownWidget::handle_key_press(const UiEvent& event) {
 
 void DropdownWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
+    m_widget_style.set_default(DropdownStyle::from_theme(theme));
 
     style()
         .font_size(theme.controls.font_size)
@@ -393,6 +385,15 @@ void DropdownWidget::apply_theme_defaults(const Theme& theme) {
     update_label_layout();
     m_label_node->style().color(theme.text_color);
     m_trigger->style().control(theme).cursor(ImGuiMouseCursor_Hand);
+}
+
+DropdownWidget& DropdownWidget::set_widget_style(std::optional<DropdownStyle> style) {
+    m_widget_style.set_override(std::move(style));
+    return *this;
+}
+
+const DropdownStyle& DropdownWidget::widget_style() const {
+    return m_widget_style.get();
 }
 
 DropdownWidget& DropdownWidget::set_label(std::string label, LabelPlacement placement) {
@@ -504,8 +505,5 @@ void DropdownWidget::navigate(int direction) {
 void DropdownWidget::on_update(float) {
     if (m_display_value == m_value.value()) return;
     m_display_value = m_value.value();
-    for (const auto& row : m_option_list->children()) {
-        if (auto* option = dynamic_cast<DropdownOptionNode*>(row.get())) option->refresh_interaction_style();
-    }
     invalidate_measure();
 }

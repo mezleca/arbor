@@ -8,6 +8,16 @@
 
 using namespace ui;
 
+ButtonStyle ButtonStyle::from_theme(const Theme& theme) {
+    return {
+        .hover_background = theme.controls.hover_color,
+        .pressed_background = theme.controls.hover_color,
+        .hover_border = theme.accent_hover_color,
+        .focus_border = theme.accent_color,
+        .flash = theme.controls.hover_color,
+    };
+}
+
 ButtonWidget::ButtonWidget(std::string text, LayoutSize size) : Widget({}, "Button"), m_text(std::move(text)) {
     set_size(size);
 }
@@ -16,7 +26,11 @@ void ButtonWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
     style().control(theme).font_size(theme.controls.font_size).cursor(ImGuiMouseCursor_Hand);
 
-    set_highlight_color(theme.controls.hover_color);
+    m_widget_style.set_default(default_widget_style(theme));
+}
+
+ButtonStyle ButtonWidget::default_widget_style(const Theme& theme) const {
+    return ButtonStyle::from_theme(theme);
 }
 
 ButtonWidget& ButtonWidget::set_text(std::string text) {
@@ -33,25 +47,18 @@ ButtonWidget& ButtonWidget::set_text_overflow(TextOverflow overflow) {
     return *this;
 }
 
-ButtonWidget& ButtonWidget::set_highlight_color(std::optional<Color> color) {
-    m_highlight_color = std::move(color);
-    refresh_interaction_style();
+ButtonWidget& ButtonWidget::set_widget_style(std::optional<ButtonStyle> style) {
+    m_widget_style.set_override(std::move(style));
     return *this;
 }
 
+const ButtonStyle& ButtonWidget::widget_style() const {
+    return m_widget_style.get();
+}
+
 void ButtonWidget::click_event(UiEvent&) {
-    constexpr float HoldDuration = 0.04f;
-    constexpr float FadeDuration = 0.12f;
-    constexpr float FeedbackDuration = HoldDuration + FadeDuration;
-    animator().animate().to(m_click_feedback, 1.0f).to(m_click_feedback, 0.0f, {FeedbackDuration, [](float progress) {
-                                                                                    const float fade_progress =
-                                                                                        (progress * FeedbackDuration -
-                                                                                         HoldDuration) /
-                                                                                        FadeDuration;
-                                                                                    return easing::out_quad(
-                                                                                        std::max(0.0f, fade_progress)
-                                                                                    );
-                                                                                }});
+    const auto& appearance = widget_style();
+    m_flash.play(appearance.flash_hold, appearance.flash_decay);
 
     if (m_on_click) {
         m_on_click();
@@ -82,44 +89,43 @@ ImVec2 ButtonWidget::measure_content(ImVec2 available) const {
     return {std::max(size.x, children_size.x), std::max(size.y, children_size.y)};
 }
 
-Color ButtonWidget::frame_background() const {
-    const auto background = background_colors(computed_style());
-    if (!m_flash_enabled || !background.flash || m_click_feedback == 0.0f) {
-        return background.current;
-    }
-
-    return interpolate_color(background.current, *background.flash, m_click_feedback);
-}
-
-buttonBackground ButtonWidget::background_colors(const ComputedStyle& current_style) const {
-    const Color& background = current_style.background_color().value;
-    if (!m_flash_enabled || !m_highlight_color) {
-        return {background, std::nullopt};
-    }
-
-    if (m_highlight_active) {
-        return {*m_highlight_color, std::nullopt};
-    }
-
-    return {background, m_highlight_color};
-}
-
-void ButtonWidget::update_interaction_style(const Theme& theme) {
-    const auto input = subtree_input_state();
-    m_flash_enabled = enabled();
-    m_highlight_active = input.hovered || input.active;
-    m_interaction_border.reset();
-    if (m_flash_enabled) {
-        if (input.focused || input.active) {
-            m_interaction_border = theme.accent_color;
-        } else if (input.hovered) {
-            m_interaction_border = theme.accent_hover_color;
+ButtonAppearance ButtonWidget::resolve_appearance(const ComputedStyle& base) const {
+    ButtonAppearance appearance{base.background_color().value, base.border_color().value, std::nullopt};
+    if (enabled()) {
+        const auto input = subtree_input_state();
+        const auto& colors = widget_style();
+        if (!input.hovered && !input.active) appearance.flash = colors.flash;
+        if (input.active && colors.pressed_background) {
+            appearance.background = *colors.pressed_background;
+        } else if (input.hovered && colors.hover_background) {
+            appearance.background = *colors.hover_background;
+        }
+        if ((input.focused || input.active) && colors.focus_border) {
+            appearance.border = *colors.focus_border;
+        } else if (input.hovered && colors.hover_border) {
+            appearance.border = *colors.hover_border;
         }
     }
+    return appearance;
+}
+
+void ButtonWidget::on_update(float dt) {
+    const auto transition = widget_style().transition;
+    const auto target = resolve_appearance(computed_style());
+    m_background.update(target.background, transition, dt);
+    m_border.update(target.border, transition, dt);
+    m_flash.update(dt);
 }
 
 void ButtonWidget::paint_surface(const PaintContext& context) const {
-    context.painter.frame_surface(context.rect, context.style, frame_background(), m_interaction_border);
+    auto appearance = resolve_appearance(context.style);
+    const auto& colors = widget_style();
+    appearance.background = m_background.sample(appearance.background, colors.transition);
+    appearance.border = m_border.sample(appearance.border, colors.transition);
+    if (appearance.flash && m_flash.value() > 0.0f) {
+        appearance.background = interpolate_color(appearance.background, *appearance.flash, m_flash.value());
+    }
+    context.painter.frame_surface(context.rect, context.style, appearance.background, appearance.border);
 }
 
 void ButtonWidget::paint_content(const PaintContext& context) {

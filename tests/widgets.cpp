@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <algorithm>
 #include <imgui.h>
 #include <string>
 #include <vector>
@@ -705,6 +706,83 @@ TEST_CASE("styled widgets advance visual state during update", "[Widget][style]"
     ui_test::draw_node(widget, "style-tick-test");
 
     REQUIRE(widget.computed_style().color().get().x == Catch::Approx(color_after_update));
+}
+
+TEST_CASE("button style transitions reverse from the painted color", "[ButtonWidget][style]") {
+    Runtime runtime;
+    auto surface = ui_test::make_surface(runtime);
+    const auto context = ui_test::prepare_surface(surface, {320.0f, 240.0f});
+    auto& button = surface.root().add<ButtonWidget>("", LayoutSize{px(80.0f), px(40.0f)});
+    button.set_widget_style(ButtonStyle{.hover_background = rgb(0, 0, 255), .transition = {1.0f}});
+
+    surface.set_theme(Theme{});
+    button.style().background_color(rgb(255, 0, 0)).border_thickness(0.0f);
+
+    const auto paints = [](ImU32 color) {
+        const auto& lists = ImGui::GetDrawData()->CmdLists;
+        for (const auto* list : lists) {
+            for (const auto& vertex : list->VtxBuffer) {
+                if (vertex.col == color) return true;
+            }
+        }
+        return false;
+    };
+
+    ui_test::draw_surface(surface, 0.0f);
+    REQUIRE(paints(IM_COL32(255, 0, 0, 255)));
+    auto move = ui_test::pointer_event(EventType::PointerMove, ui_test::center(button.layout().visual_rect()));
+    surface.dispatch(move);
+    REQUIRE(button.input_state().hovered);
+    ui_test::draw_surface(surface, 0.5f);
+    CHECK(paints(IM_COL32(128, 0, 128, 255)));
+
+    auto leave = ui_test::pointer_event(EventType::PointerMove, {310.0f, 230.0f});
+    surface.dispatch(leave);
+    REQUIRE_FALSE(button.input_state().hovered);
+    ui_test::draw_surface(surface, 0.5f);
+    CHECK(paints(IM_COL32(191, 0, 64, 255)));
+    ui_test::draw_surface(surface, 0.5f);
+    CHECK(paints(IM_COL32(255, 0, 0, 255)));
+}
+
+TEST_CASE("idle text inputs leave frame color animations on the base timeline", "[TextInputWidget][style]") {
+    Runtime runtime;
+    auto surface = ui_test::make_surface(runtime);
+    const auto context = ui_test::prepare_surface(surface, {320.0f, 240.0f});
+    auto& input = surface.root().add<TextInputWidget>();
+    input.frame().style().background_color(rgb(255, 0, 0));
+    ui_test::draw_surface(surface, 0.0f);
+
+    input.frame().animate().to(StyleAnimationProperty::BackgroundColor, rgb(0, 0, 255), {1.0f});
+    ui_test::draw_surface(surface, 0.5f);
+    const auto& lists = ImGui::GetDrawData()->CmdLists;
+    REQUIRE(std::ranges::any_of(lists, [](const ImDrawList* list) {
+        return std::ranges::any_of(list->VtxBuffer, [](const ImDrawVert& vertex) {
+            return vertex.col == IM_COL32(128, 0, 128, 255);
+        });
+    }));
+}
+
+TEST_CASE("custom context menu rows receive the text-only hover color", "[ContextMenuWidget][style]") {
+    Runtime runtime;
+    auto surface = ui_test::make_surface(runtime);
+    const auto context = ui_test::prepare_surface(surface, {320.0f, 240.0f});
+    auto& menu = surface.root().add<ContextMenuWidget>(ContextMenuItems{{
+        .label = "custom",
+        .build_content = [](Widget& row) { row.add<TextWidget>("custom"); },
+    }});
+    const Color highlight = rgb(255, 0, 255);
+    menu.set_text_only_hover(true).set_widget_style(ContextMenuStyle{.hover_text = highlight});
+    menu.open_at({20.0f, 20.0f});
+    ui_test::draw_surface(surface, 0.2f);
+
+    const auto& row = static_cast<const Widget&>(*menu.children().front());
+    REQUIRE(row.computed_style().color().value != highlight);
+    auto move = ui_test::pointer_event(EventType::PointerMove, ui_test::center(row.layout().visual_rect()));
+    surface.dispatch(move);
+    REQUIRE(row.subtree_input_state().hovered);
+    ui_test::draw_surface(surface, 0.0f);
+    CHECK(row.computed_style().color().value == highlight);
 }
 
 TEST_CASE("context menu clamps its position and fades out", "[ContextMenuWidget]") {

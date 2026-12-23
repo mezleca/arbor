@@ -2,6 +2,7 @@
 
 #include "widget.hpp"
 #include "value.hpp"
+#include "../style/widget-style.hpp"
 
 #include <string>
 
@@ -11,6 +12,14 @@ namespace ui {
     class ColorPickerControlsNode;
     class TextWidget;
 
+    struct ColorPickerStyle {
+        std::optional<Color> hover_border;
+        std::optional<Color> active_border;
+        TransitionSpec transition{};
+
+        static ColorPickerStyle from_theme(const Theme& theme);
+    };
+
     class ColorPickerWidget : public Widget {
     public:
         explicit ColorPickerWidget(
@@ -19,6 +28,8 @@ namespace ui {
         );
 
         ColorPickerWidget& set_label(std::string label, LabelPlacement placement = LabelPlacement::Above);
+        ColorPickerWidget& set_widget_style(std::optional<ColorPickerStyle> style);
+        const ColorPickerStyle& widget_style() const;
         bool set_color(const Color& color);
         const Color& color() const {
             return m_value.value();
@@ -50,6 +61,7 @@ namespace ui {
         bool native_popup_open() const;
 
         WidgetValue<Color> m_value;
+        WidgetStyle<ColorPickerStyle> m_widget_style;
         TextWidget* m_label_node = nullptr;
         ColorPickerPreviewNode* m_preview = nullptr;
         ColorPickerPopup* m_popup = nullptr;

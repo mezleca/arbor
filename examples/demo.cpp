@@ -566,7 +566,11 @@ public:
         button.set_id(label + " tab");
         button.set_text_overflow(TextOverflow::Ellipsis);
         button.style().background_color(rgba(0, 0, 0, 0)).border_thickness(0.0f);
-        button.set_highlight_color(std::nullopt);
+        auto appearance = button.widget_style();
+        appearance.hover_background.reset();
+        appearance.pressed_background.reset();
+        appearance.flash.reset();
+        button.set_widget_style(appearance);
         auto& page = add<Container>(std::move(label));
         page.set_size({grow(), grow()});
         page.set_spacing(2.0f);
@@ -785,9 +789,14 @@ void DemoScreen::setup_buttons(Container& widgets) {
         buttons.add<ButtonWidget>("this label starts wider than the button and escapes with overflow: visible", compact);
     escaped_label.style().overflow(Overflow::Visible);
 
-    // on_click changes the label's sibling and starts a rotation relative to the button's current angle.
     auto& status = buttons.add<TextWidget>("no clicks yet");
     auto& button = buttons.add<ButtonWidget>("click me", LayoutSize{px(140.0F), px(44.0F)});
+    auto appearance = button.widget_style();
+    appearance.transition = {0.18f, easing::out_quad};
+    appearance.pressed_background = surface().theme().controls.active_color;
+    button.set_widget_style(appearance);
+
+    // compose the click rotation with the button's color transitions
     button.on_click([this, &button, &status] {
         ++m_clicks;
         status.set_text(std::format("button clicks: {}", m_clicks));
@@ -861,6 +870,9 @@ void DemoScreen::setup_inputs(Container& widgets) {
     password_input.set_flags(ImGuiInputTextFlags_Password);
 
     auto& enabled = profile.add<CheckboxWidget>(m_enabled, "enabled");
+    auto checkbox_style = enabled.widget_style();
+    checkbox_style.transition = {0.16f, easing::out_quad};
+    enabled.set_widget_style(checkbox_style);
     enabled.set_size({grow(), fit()});
     enabled.set_tooltip("toggles the sample profile");
 
@@ -869,6 +881,9 @@ void DemoScreen::setup_inputs(Container& widgets) {
     profile.add(std::move(radio)).set_size({grow(), fit()});
 
     auto& color = profile.add<ColorPickerWidget>(m_color, "color", LabelPlacement::Above, "color-picker");
+    auto picker_style = color.widget_style();
+    picker_style.transition = {0.18f, easing::out_quad};
+    color.set_widget_style(picker_style);
     color.set_tooltip("opens the color picker popup");
 }
 
@@ -946,6 +961,9 @@ void DemoScreen::setup_composed(Container& widgets) {
     };
 
     auto& status = selector_panel.add<DropdownWidget>(std::string("online"), options, "Searchable selector");
+    auto dropdown_style = status.widget_style();
+    dropdown_style.transition = {0.18f, easing::out_quad};
+    status.set_widget_style(dropdown_style);
     status.set_size({px(300.0f), fit()});
     status.trigger().style().padding({}).border(BorderEdge{0.0f, BorderType::None}).background_color(rgba(0, 0, 0, 0));
 
@@ -1432,6 +1450,9 @@ void setup_context_menu(Surface& surface, Container& windows) {
     };
 
     auto& context_menu = surface.root().add<ContextMenuWidget>(std::move(context_items), inline_icon);
+    auto menu_style = context_menu.widget_style();
+    menu_style.transition = {0.14f, easing::out_quad};
+    context_menu.set_widget_style(menu_style);
     context_menu.set_hover_close_delay(2.0f);
 
     context_button.on_click([&context_menu] { context_menu.open(); });

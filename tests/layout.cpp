@@ -822,9 +822,7 @@ TEST_CASE("stack layout places auto-sized children after their measured height")
     stack.add<MeasuredLayoutNode>(ImVec2{40.0F, 18.0F});
     stack.add<MeasuredLayoutNode>(ImVec2{60.0F, 24.0F});
 
-    const auto draw_frame = [&stack] { ui_test::draw_window("stack-auto-size-test", {240.0F, 160.0F}, [&] { stack.draw(); }); };
-
-    draw_frame();
+    ui_test::draw_window("stack-auto-size-test", {240.0F, 160.0F}, [&] { stack.draw(); });
 
     const Rect first = stack.children()[0]->layout().visual_rect();
     const Rect second = stack.children()[1]->layout().visual_rect();

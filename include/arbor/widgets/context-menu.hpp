@@ -2,6 +2,7 @@
 
 #include "widget.hpp"
 #include "../resources/texture.hpp"
+#include "../style/widget-style.hpp"
 
 #include <functional>
 #include <string>
@@ -35,6 +36,15 @@ namespace ui {
 
     using ContextMenuItems = std::vector<ContextMenuItem>;
 
+    struct ContextMenuStyle {
+        std::optional<Color> hover_background;
+        std::optional<Color> pressed_background;
+        std::optional<Color> hover_text;
+        TransitionSpec transition{};
+
+        static ContextMenuStyle from_theme(const Theme& theme);
+    };
+
     class ContextMenuWidget : public Widget {
     public:
         explicit ContextMenuWidget(ContextMenuItems items = {}, Texture* submenu_icon = nullptr);
@@ -44,6 +54,8 @@ namespace ui {
         ContextMenuWidget& set_submenu_icon(Texture* icon);
         ContextMenuWidget& set_submenu_icon(TextureHandle icon);
         ContextMenuWidget& set_text_only_hover(bool enabled);
+        ContextMenuWidget& set_widget_style(std::optional<ContextMenuStyle> style);
+        const ContextMenuStyle& widget_style() const;
 
         /// sets the delay counted from menu activation before an outside pointer position can close it.
         ContextMenuWidget& set_hover_close_delay(float seconds);
@@ -79,7 +91,6 @@ namespace ui {
         void on_draw_end() override;
 
         void activate_item(ContextMenuItemNode& item);
-        void refresh_item_colors();
         void open_submenu(ContextMenuItemNode& item);
         void update_pointer_hover(ImVec2 position);
         void update_submenu_hover(ImVec2 position);
@@ -87,7 +98,9 @@ namespace ui {
         static void position_submenu(ContextMenuWidget& submenu, const ContextMenuItemNode& item);
         bool contains_open_menu(ImVec2 position) const;
         ContextMenuWidget& root_menu();
+        const ContextMenuWidget& root_menu() const;
 
+        WidgetStyle<ContextMenuStyle> m_widget_style;
         Texture* m_submenu_icon = nullptr;
         TextureHandle m_submenu_icon_handle;
         std::vector<ContextMenuItemNode*> m_items;

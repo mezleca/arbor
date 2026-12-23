@@ -1,6 +1,7 @@
 #include <arbor/widgets/context-menu.hpp>
 
 #include <arbor/style/theme.hpp>
+#include <arbor/style/motion.hpp>
 #include <arbor/surface.hpp>
 #include <arbor/imgui/painter.hpp>
 #include <arbor/resources/texture-registry.hpp>
@@ -10,6 +11,14 @@
 #include <utility>
 
 using namespace ui;
+
+ContextMenuStyle ContextMenuStyle::from_theme(const Theme& theme) {
+    return {
+        .hover_background = theme.controls.hover_color,
+        .pressed_background = theme.controls.active_color,
+        .hover_text = theme.accent_hover_color,
+    };
+}
 
 class ui::ContextMenuItemNode final : public Widget {
 public:
@@ -23,36 +32,45 @@ public:
 
 protected:
     void apply_theme_defaults(const Theme& theme) override {
+        m_base_text = theme.text_color;
         style()
+            .color(theme.text_color)
+            .background_color(theme.transparent)
             .padding(BoxInsets{theme.metrics.item_inner_spacing.x, theme.metrics.item_inner_spacing.y})
             .border(BorderEdge{0.0F, BorderType::None})
             .border_radius(theme.controls.rounding)
             .cursor(ImGuiMouseCursor_Hand);
 
         set_size({grow(), px(theme.controls.font_size + (theme.metrics.item_inner_spacing.y * 2.0F))});
-        update_interaction_style(theme);
     }
 
 private:
     friend class ContextMenuWidget;
 
-    void update_interaction_style(const Theme& theme) override {
-        const auto input = subtree_input_state();
-        const bool text_only = m_menu.root_menu().m_text_only_hover;
-        auto background = theme.transparent;
-        auto text_color = theme.text_color;
-        if (enabled()) {
-            if (text_only) {
-                if (input.hovered) text_color = theme.accent_hover_color;
-            } else if (input.active) {
-                background = theme.controls.active_color;
-            } else if (input.hovered) {
-                background = theme.controls.hover_color;
-            }
-        }
+    std::pair<Color, Color> row_colors(const ComputedStyle& base, const ContextMenuWidget& root) const {
+        const auto& background = base.background_color().value;
+        const auto& text = m_custom_content ? m_base_text : base.color().value;
+        if (!enabled()) return {background, text};
 
-        m_icon_color = theme.text_color;
-        style().color(text_color).background_color(background);
+        const auto input = subtree_input_state();
+        const auto& colors = root.m_widget_style.get();
+        if (root.m_text_only_hover) {
+            if (input.hovered) return {background, colors.hover_text.value_or(text)};
+        } else if (input.active) {
+            return {colors.pressed_background.value_or(background), text};
+        } else if (input.hovered) {
+            return {colors.hover_background.value_or(background), text};
+        }
+        return {background, text};
+    }
+
+    void on_update(float dt) override {
+        const auto& root = m_menu.root_menu();
+        const auto [background, text] = row_colors(computed_style(), root);
+        const auto transition = root.m_widget_style.get().transition;
+        m_background.update(background, transition, dt);
+        m_text.update(text, transition, dt);
+        if (m_custom_content) style().color(m_text.sample(text, transition));
     }
 
     void mouse_move_event(UiEvent&) override {
@@ -70,18 +88,26 @@ private:
         event.stop_propagation();
     }
 
+    void paint_surface(const PaintContext& context) const override {
+        const auto& root = m_menu.root_menu();
+        const auto background = row_colors(context.style, root).first;
+        const Color current = m_background.sample(background, root.m_widget_style.get().transition);
+        context.painter.frame_surface(context.rect, context.style, current);
+    }
+
     void paint_content(const PaintContext& context) override {
         const Rect content = context.content_rect;
         if (!m_custom_content) {
+            const auto& root = m_menu.root_menu();
+            const auto text = row_colors(context.style, root).second;
+            const Color tint = m_text.sample(text, root.m_widget_style.get().transition);
             const ImVec2 text_size = context.painter.text_size(m_label);
             Rect text_rect = content;
             if (m_submenu != nullptr) {
                 text_rect.max.x = std::max(text_rect.min.x, text_rect.max.x - 22.0f);
             }
             context.painter.push_clip(text_rect);
-            context.painter.text(
-                {content.min.x, content.min.y + ((content.size().y - text_size.y) * 0.5f)}, context.style.color().value, m_label
-            );
+            context.painter.text({content.min.x, content.min.y + ((content.size().y - text_size.y) * 0.5f)}, tint, m_label);
             context.painter.pop_clip();
         }
 
@@ -91,6 +117,7 @@ private:
     }
 
     void draw_submenu_icon(const PaintContext& context) const {
+        const auto& tint = m_custom_content ? m_base_text : context.style.color().value;
         const Rect content = context.content_rect;
         const float icon_size = std::min(13.0f, std::min(content.size().x, content.size().y));
         const Rect icon = Rect::from_position_size(
@@ -99,8 +126,8 @@ private:
 
         if (m_menu.m_submenu_icon == nullptr) {
             context.painter.triangle(
-                {icon.min.x + (icon_size * 0.5F), icon.min.y + (icon_size * 0.5F)}, {icon_size * 0.5F, icon_size * 0.3F},
-                m_icon_color, TriangleDirection::Right
+                {icon.min.x + (icon_size * 0.5F), icon.min.y + (icon_size * 0.5F)}, {icon_size * 0.5F, icon_size * 0.3F}, tint,
+                TriangleDirection::Right
             );
             return;
         }
@@ -109,14 +136,16 @@ private:
         const ImTextureID texture = m_menu.m_submenu_icon->get(native_icon.size());
         context.painter.draw_list().AddImageQuad(
             texture, native_icon.min, {native_icon.max.x, native_icon.min.y}, native_icon.max,
-            {native_icon.min.x, native_icon.max.y}, {0, 1}, {0, 0}, {1, 0}, {1, 1}, ImGui::GetColorU32(m_icon_color.rgba())
+            {native_icon.min.x, native_icon.max.y}, {0, 1}, {0, 0}, {1, 0}, {1, 1}, ImGui::GetColorU32(tint.rgba())
         );
     }
 
     ContextMenuWidget& m_menu;
     std::string m_label;
     ContextMenuCallback m_callback;
-    Color m_icon_color;
+    Color m_base_text;
+    StyleMotion<Color> m_background;
+    StyleMotion<Color> m_text;
     ContextMenuWidget* m_submenu = nullptr;
     bool m_close_on_activate = true;
     bool m_custom_content = false;
@@ -143,6 +172,7 @@ ContextMenuWidget::ContextMenuWidget(ContextMenuItems items, TextureHandle subme
 
 void ContextMenuWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
+    m_widget_style.set_default(ContextMenuStyle::from_theme(theme));
     set_spacing(0.0F);
     if (m_submenu_icon == nullptr) {
         set_submenu_icon(surface().runtime().textures().find("context-menu-chevron"));
@@ -186,21 +216,17 @@ ContextMenuWidget& ContextMenuWidget::set_items(ContextMenuItems items) {
 }
 
 ContextMenuWidget& ContextMenuWidget::set_text_only_hover(bool enabled) {
-    auto& root = root_menu();
-    if (root.m_text_only_hover == enabled) return *this;
-
-    root.m_text_only_hover = enabled;
-    root.refresh_item_colors();
+    root_menu().m_text_only_hover = enabled;
     return *this;
 }
 
-void ContextMenuWidget::refresh_item_colors() {
-    for (auto* item : m_items) {
-        item->refresh_interaction_style();
-        if (item->m_submenu != nullptr) {
-            item->m_submenu->refresh_item_colors();
-        }
-    }
+ContextMenuWidget& ContextMenuWidget::set_widget_style(std::optional<ContextMenuStyle> style) {
+    root_menu().m_widget_style.set_override(std::move(style));
+    return *this;
+}
+
+const ContextMenuStyle& ContextMenuWidget::widget_style() const {
+    return root_menu().m_widget_style.get();
 }
 
 ContextMenuWidget& ContextMenuWidget::set_submenu_icon(Texture* icon) {
@@ -495,10 +521,12 @@ bool ContextMenuWidget::contains_open_menu(ImVec2 position) const {
 }
 
 ContextMenuWidget& ContextMenuWidget::root_menu() {
-    ContextMenuWidget* root = this;
-    while (root->m_parent_menu != nullptr) {
-        root = root->m_parent_menu;
-    }
+    return const_cast<ContextMenuWidget&>(std::as_const(*this).root_menu());
+}
 
+const ContextMenuWidget& ContextMenuWidget::root_menu() const {
+    const ContextMenuWidget* root = this;
+    while (root->m_parent_menu != nullptr)
+        root = root->m_parent_menu;
     return *root;
 }

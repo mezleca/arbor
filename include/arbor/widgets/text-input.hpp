@@ -3,6 +3,7 @@
 #include "widget.hpp"
 #include "value.hpp"
 #include "../resources/texture.hpp"
+#include "../style/widget-style.hpp"
 
 #include <string>
 #include <string_view>
@@ -22,6 +23,18 @@ namespace ui {
         int start = 0;
         int end = 0;
         int cursor = 0;
+    };
+
+    struct TextInputStyle {
+        std::optional<Color> hover_background;
+        std::optional<Color> focus_background;
+        std::optional<Color> hover_border;
+        std::optional<Color> focus_border;
+        Color icon;
+        Color highlighted_icon;
+        TransitionSpec transition{0.25f, easing::out_quad};
+
+        static TextInputStyle from_theme(const Theme& theme);
     };
 
     class TextInputWidget : public Widget {
@@ -91,21 +104,25 @@ namespace ui {
         }
 
         bool set_value(std::string value);
+        TextInputWidget& set_widget_style(std::optional<TextInputStyle> style);
+        const TextInputStyle& widget_style() const;
 
     protected:
         void apply_theme_defaults(const Theme& theme) override;
         void event(UiEvent& event) override;
-        void update_interaction_style(const Theme& theme) override;
-        /// updates the field background, border, and icon tint for the current input state and theme.
-        virtual void update_frame_appearance(const Theme& theme);
         Rect hit_rect(Rect visual_rect) const override;
 
     private:
         friend class TextInputFieldNode;
 
         void on_draw_end() override;
+        void on_update(float dt) override;
 
         WidgetValue<std::string> m_value;
+        WidgetStyle<TextInputStyle> m_widget_style;
+        std::optional<Color> m_last_icon_color;
+        std::optional<Color> m_interaction_background;
+        std::optional<Color> m_interaction_border;
         std::string m_hint;
         std::function<void()> m_on_submit;
         std::function<void()> m_on_commit;

@@ -1,11 +1,23 @@
 #include <arbor/widgets/checkbox.hpp>
 #include <arbor/style/theme.hpp>
+#include <arbor/style/motion.hpp>
 #include <arbor/surface.hpp>
 #include <arbor/widgets/text.hpp>
 
 #include <algorithm>
 
 using namespace ui;
+
+CheckboxStyle CheckboxStyle::from_theme(const Theme& theme) {
+    return {
+        .mark = theme.controls.mark_color,
+        .hover_background = theme.controls.hover_color,
+        .pressed_background = theme.controls.active_color,
+        .hover_border = theme.accent_hover_color,
+        .pressed_border = theme.accent_color,
+        .flash = theme.controls.active_color,
+    };
+}
 
 class ui::CheckboxFrame final : public Container {
 public:
@@ -15,44 +27,47 @@ public:
     }
 
     void flash() {
-        animator().animate().to(m_feedback, 1.0f).to(m_feedback, 0.0f, {0.16f, easing::out_quad});
-    }
-
-    void update_colors(const Theme& theme) {
-        m_background.reset();
-        m_border.reset();
-        m_flash_color.reset();
-        if (!m_owner.enabled()) return;
-
-        const auto input = m_owner.input_state();
-        if (input.active) {
-            m_background = theme.controls.active_color;
-            m_border = theme.accent_color;
-            return;
-        }
-
-        if (input.hovered) {
-            m_background = theme.controls.hover_color;
-            m_border = theme.accent_hover_color;
-        }
-        m_flash_color = theme.controls.active_color;
+        const auto& colors = m_owner.widget_style();
+        if (colors.flash) m_flash.play(0.0f, colors.flash_decay);
     }
 
 private:
-    void paint_surface(const PaintContext& context) const override {
-        auto background = m_background;
-        if (m_flash_color && m_feedback != 0.0f) {
-            const auto& base = background ? *background : context.style.background_color().value;
-            background = interpolate_color(base, *m_flash_color, m_feedback);
+    std::pair<Color, Color> frame_colors(const ComputedStyle& base) const {
+        const auto& background = base.background_color().value;
+        const auto& border = base.border_color().value;
+        const auto& colors = m_owner.widget_style();
+        const auto input = m_owner.input_state();
+        if (m_owner.enabled() && input.active) {
+            return {colors.pressed_background.value_or(background), colors.pressed_border.value_or(border)};
         }
-        context.painter.frame_surface(context.rect, context.style, background, m_border);
+        if (m_owner.enabled() && input.hovered) {
+            return {colors.hover_background.value_or(background), colors.hover_border.value_or(border)};
+        }
+        return {background, border};
+    }
+
+    void on_update(float dt) override {
+        const auto [background, border] = frame_colors(computed_style());
+        const auto transition = m_owner.widget_style().transition;
+        m_background.update(background, transition, dt);
+        m_border.update(border, transition, dt);
+        m_flash.update(dt);
+    }
+
+    void paint_surface(const PaintContext& context) const override {
+        const auto [background, border] = frame_colors(context.style);
+        const auto& colors = m_owner.widget_style();
+        Color current = m_background.sample(background, colors.transition);
+        if (m_owner.enabled() && !m_owner.input_state().active && colors.flash && m_flash.value() > 0.0f) {
+            current = interpolate_color(current, *colors.flash, m_flash.value());
+        }
+        context.painter.frame_surface(context.rect, context.style, current, m_border.sample(border, colors.transition));
     }
 
     const CheckboxWidget& m_owner;
-    std::optional<Color> m_background;
-    std::optional<Color> m_border;
-    std::optional<Color> m_flash_color;
-    float m_feedback = 0.0f;
+    StyleMotion<Color> m_background;
+    StyleMotion<Color> m_border;
+    StylePulse m_flash;
 };
 
 CheckboxWidget::CheckboxWidget(WidgetValue<bool> value, std::string label, LabelPlacement placement, std::string id)
@@ -73,6 +88,7 @@ CheckboxWidget::CheckboxWidget(WidgetValue<bool> value, std::string label, Label
 
 void CheckboxWidget::apply_theme_defaults(const Theme& theme) {
     Container::apply_theme_defaults(theme);
+    m_widget_style.set_default(CheckboxStyle::from_theme(theme));
     m_label_spacing = {theme.metrics.item_inner_spacing.x, theme.metrics.item_spacing.y};
     set_spacing(m_label_placement == LabelPlacement::Inline ? m_label_spacing.x : m_label_spacing.y);
     m_label_node->style().color(theme.text_color).padding({0.0F, 2.0F});
@@ -83,14 +99,9 @@ void CheckboxWidget::apply_theme_defaults(const Theme& theme) {
     m_rounding = theme.controls.rounding;
     m_frame_node->style().control(theme);
 
-    m_fill_node->style().background_color(theme.controls.mark_color).border(BorderEdge{0.0F, BorderType::None});
+    m_fill_node->style().background_color(widget_style().mark).border(BorderEdge{0.0F, BorderType::None});
 
     update_shape();
-    update_interaction_style(theme);
-}
-
-void CheckboxWidget::update_interaction_style(const Theme& theme) {
-    m_frame_node->update_colors(theme);
 }
 
 CheckboxWidget& CheckboxWidget::set_label(std::string label, LabelPlacement placement) {
@@ -149,9 +160,14 @@ CheckboxWidget& CheckboxWidget::set_box_size(float size) {
     return *this;
 }
 
-CheckboxWidget& CheckboxWidget::set_mark_color(const Color& color) {
-    m_fill_node->style().background_color(color);
+CheckboxWidget& CheckboxWidget::set_widget_style(std::optional<CheckboxStyle> style) {
+    m_widget_style.set_override(std::move(style));
+    m_fill_node->style().background_color(widget_style().mark);
     return *this;
+}
+
+const CheckboxStyle& CheckboxWidget::widget_style() const {
+    return m_widget_style.get();
 }
 
 StyledNode& CheckboxWidget::frame() {

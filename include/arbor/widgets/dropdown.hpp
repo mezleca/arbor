@@ -2,6 +2,7 @@
 
 #include "widget.hpp"
 #include "value.hpp"
+#include "../style/widget-style.hpp"
 
 #include <cstdint>
 #include <string>
@@ -30,6 +31,16 @@ namespace ui {
         bool operator==(const DropdownOption&) const = default;
     };
 
+    struct DropdownStyle {
+        std::optional<Color> hover_background;
+        std::optional<Color> active_background;
+        std::optional<Color> selected_option_background;
+        /// controls how the trigger transitions between its background colors.
+        TransitionSpec transition{};
+
+        static DropdownStyle from_theme(const Theme& theme);
+    };
+
     class DropdownWidget : public Widget {
     public:
         explicit DropdownWidget(
@@ -39,6 +50,8 @@ namespace ui {
 
         DropdownWidget& set_label(std::string label, LabelPlacement placement = LabelPlacement::Above);
         DropdownWidget& set_placeholder(std::string placeholder);
+        DropdownWidget& set_widget_style(std::optional<DropdownStyle> style);
+        const DropdownStyle& widget_style() const;
 
         /// returns false if absent, disabled or unchanged, valid selections close the popup
         bool select_value(std::string_view value);
@@ -104,6 +117,7 @@ namespace ui {
         static constexpr float TRANSITION_DURATION = 0.06F;
 
         WidgetValue<std::string> m_value;
+        WidgetStyle<DropdownStyle> m_widget_style;
         std::function<void()> m_on_select;
         std::vector<DropdownOption> m_options;
         std::string m_placeholder = "select an option";

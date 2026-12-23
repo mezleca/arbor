@@ -116,7 +116,15 @@ protected:
     void apply_theme_defaults(const Theme& theme) override {
         ButtonWidget::apply_theme_defaults(theme);
         style().background_color(theme.transparent).border_thickness(0.0f).border_radius(3.0f).padding({4.0f, 2.0f});
-        set_highlight_color(inspector_tint(theme.text_color, 0.12f));
+    }
+
+    ButtonStyle default_widget_style(const Theme& theme) const override {
+        auto appearance = ButtonStyle::from_theme(theme);
+        const Color highlight = inspector_tint(theme.text_color, 0.12f);
+        appearance.hover_background = highlight;
+        appearance.pressed_background = highlight;
+        appearance.flash = highlight;
+        return appearance;
     }
 };
 
@@ -126,7 +134,15 @@ class inspectorSectionHeader final : public inspectorAction {
     void apply_theme_defaults(const Theme& theme) override {
         inspectorAction::apply_theme_defaults(theme);
         style().background_color(inspector_tint(theme.accent_color, 0.12f));
-        set_highlight_color(inspector_tint(theme.accent_color, 0.20f));
+    }
+
+    ButtonStyle default_widget_style(const Theme& theme) const override {
+        auto appearance = ButtonStyle::from_theme(theme);
+        const Color highlight = inspector_tint(theme.accent_color, 0.20f);
+        appearance.hover_background = highlight;
+        appearance.pressed_background = highlight;
+        appearance.flash = highlight;
+        return appearance;
     }
 };
 
@@ -138,8 +154,15 @@ public:
 private:
     void apply_theme_defaults(const Theme& theme) override {
         inspectorAction::apply_theme_defaults(theme);
-        set_highlight_color(std::nullopt);
         style().padding({0.0f, 0.0f});
+    }
+
+    ButtonStyle default_widget_style(const Theme& theme) const override {
+        auto appearance = ButtonStyle::from_theme(theme);
+        appearance.hover_background.reset();
+        appearance.pressed_background.reset();
+        appearance.flash.reset();
+        return appearance;
     }
 
     void paint_content(const PaintContext& context) override {

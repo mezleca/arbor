@@ -68,13 +68,11 @@ void StyledNode::advance_size_transition(float dt) {
     if (!m_animated_size.is_transitioning()) return;
 
     m_animated_size.tick(m_size_goal, dt);
-    if (!m_animated_size.is_transitioning()) {
+    if (m_animated_size.is_transitioning()) {
+        apply_size_spec({px(m_animated_size.value.x / dpi_scale()), px(m_animated_size.value.y / dpi_scale())});
+    } else {
         apply_size_spec(m_size_target);
-        invalidate_measure();
-        return;
     }
-
-    apply_size_spec({px(m_animated_size.value.x / dpi_scale()), px(m_animated_size.value.y / dpi_scale())});
     invalidate_measure();
 }
 
@@ -269,15 +267,6 @@ void StyledNode::advance_frame_state(float dt) {
 
 void StyledNode::input_state_changed() {
     if (enabled()) update_cursor();
-    refresh_interaction_style();
-}
-
-void StyledNode::disabled_changed() {
-    refresh_interaction_style();
-}
-
-void StyledNode::refresh_interaction_style() {
-    if (const auto* current_theme = theme()) update_interaction_style(*current_theme);
 }
 
 void StyledNode::update_cursor() {
