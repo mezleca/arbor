@@ -35,11 +35,18 @@ public:
 
     explicit LayoutProbeNode(ImVec2 size) : LayoutProbeNode({}, size) {}
 
+    int paints() const {
+        return m_paints;
+    }
+
 private:
     bool paint() override {
+        ++m_paints;
         ImGui::Dummy(layout().size());
         return true;
     }
+
+    int m_paints = 0;
 };
 
 class MeasuredLayoutNode final : public LayoutProbeNode {
@@ -66,6 +73,33 @@ static void draw_open_tree(Node& node, const char* name) {
         ImGui::SetNextItemOpen(true, ImGuiCond_Always);
         node.draw();
     });
+}
+
+TEST_CASE("offscreen containers skip clipped descendants without losing their layout", "[layout][clip]") {
+    ui_test::ImGuiContext context({320.0f, 240.0f});
+    const auto overflow = GENERATE(Overflow::Hidden, Overflow::Clip, Overflow::Visible);
+    Container rows("rows");
+    rows.set_size({px(180.0f), fit()});
+    auto& spacer = rows.add<LayoutProbeNode>(ImVec2{180.0f, 300.0f});
+    auto& section = rows.add<Container>("section");
+    section.set_size({px(180.0f), fit()});
+    section.style().overflow(overflow);
+    auto& child = section.add<LayoutProbeNode>(ImVec2{80.0f, 30.0f});
+
+    const auto draw = [&] { ui_test::draw_window("clipped sections", {320.0f, 240.0f}, [&] { rows.draw(); }); };
+    draw();
+
+    REQUIRE(section.layout().visual_rect().min.y > 240.0f);
+    CHECK(rows.layout().size().y == Catch::Approx(330.0f));
+    CHECK(child.paints() == (overflow == Overflow::Visible ? 1 : 0));
+
+    spacer.set_size({px(180.0f), px(40.0f)});
+    const int previous_paints = child.paints();
+    draw();
+
+    CHECK(rows.layout().size().y == Catch::Approx(70.0f));
+    CHECK(child.paints() == previous_paints + 1);
+    CHECK(child.layout().visual_rect().min.y == Catch::Approx(section.layout().visual_rect().min.y));
 }
 
 TEST_CASE("wrap measures and allocates each line in either direction", "[layout][wrap]") {

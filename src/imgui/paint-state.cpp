@@ -73,6 +73,13 @@ ImVec4 PaintState::effect_clip(ImVec4 fallback) const {
     return m_effect_clips.empty() ? fallback : m_effect_clips.back();
 }
 
+bool PaintState::effect_clip_empty() const {
+    if (m_effect_clips.empty()) return false;
+
+    const auto& clip = m_effect_clips.back();
+    return clip.x >= clip.z || clip.y >= clip.w;
+}
+
 void PaintState::push_effect_clip(ImVec4 clip) {
     m_effect_clips.push_back(clip);
 }

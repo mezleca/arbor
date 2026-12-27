@@ -36,6 +36,7 @@ namespace ui {
         void apply_clip(ImDrawList& draw_list, EffectRegistry* effects);
 
         ImVec4 effect_clip(ImVec4 fallback) const;
+        bool effect_clip_empty() const;
         void push_effect_clip(ImVec4 clip);
         void pop_effect_clip();
 

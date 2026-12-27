@@ -1,6 +1,7 @@
 #include <arbor/layout/container.hpp>
 #include <arbor/layout/geometry.hpp>
 #include <arbor/constants.hpp>
+#include <arbor/imgui/paint-state.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -349,6 +350,9 @@ ImVec2 Container::child_layout_size() const {
 }
 
 void Container::draw_children() {
+    // keep the container's own paint and layout footprint when its contents are fully clipped
+    if (computed_style().overflow() != Overflow::Visible && paint_state().effect_clip_empty()) return;
+
     const ImVec2 available = child_layout_size();
     const float scale = dpi_scale();
     arrange_children(available);
