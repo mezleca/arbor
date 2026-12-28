@@ -5,9 +5,26 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace ui;
+
+// NFD's UTF-8 API exchanges UTF-8 bytes while std::filesystem::path stores native paths.
+static std::string utf8_path(const std::filesystem::path& path) {
+    const auto bytes = path.u8string();
+    return {bytes.begin(), bytes.end()};
+}
+
+static std::filesystem::path path_from_utf8(const char* path) {
+    const std::string_view text = path != nullptr ? path : "";
+    std::u8string bytes;
+    bytes.reserve(text.size());
+    for (const char character : text) {
+        bytes.push_back(static_cast<char8_t>(character));
+    }
+    return std::filesystem::path(bytes);
+}
 
 static const char* optional(const std::string& value) {
     return value.empty() ? nullptr : value.c_str();
@@ -69,16 +86,16 @@ static FileDialogResult single_path_result(nfdresult_t result, nfdu8char_t* sele
     if (result != NFD_OKAY) return dialog_result(result);
     if (selected_path == nullptr) return {.status = FileDialogStatus::Error, .error = "NFD returned no path"};
 
-    // take ownership of the native path before copying it into the result.
+    // take ownership of the UTF-8 path before converting it into the native result path.
     NFD::UniquePathU8 path(selected_path);
-    return {.status = FileDialogStatus::Accepted, .paths = {path.get()}};
+    return {.status = FileDialogStatus::Accepted, .paths = {path_from_utf8(path.get())}};
 }
 
 static FileDialogResult multiple_paths_result(nfdresult_t result, const nfdpathset_t* selected_paths) {
     if (result != NFD_OKAY) return dialog_result(result);
     if (selected_paths == nullptr) return {.status = FileDialogStatus::Error, .error = "NFD returned no paths"};
 
-    // keep the native path set alive until every selected path has been copied.
+    // keep the native path set alive until every selected path has been converted.
     NFD::UniquePathSet paths(selected_paths);
     nfdpathsetsize_t count = 0;
     if (NFD::PathSet::Count(paths, count) != NFD_OKAY) return dialog_result(NFD_ERROR);
@@ -88,7 +105,7 @@ static FileDialogResult multiple_paths_result(nfdresult_t result, const nfdpaths
     for (nfdpathsetsize_t index = 0; index < count; ++index) {
         NFD::UniquePathSetPathU8 path;
         if (NFD::PathSet::GetPath(paths, index, path) != NFD_OKAY) return dialog_result(NFD_ERROR);
-        dialog.paths.emplace_back(path.get());
+        dialog.paths.push_back(path_from_utf8(path.get()));
     }
 
     return dialog;
@@ -101,7 +118,7 @@ public:
         if (!session.initialized()) return {.status = FileDialogStatus::Error, .error = session.error()};
 
         const std::vector<nfdu8filteritem_t> filters = make_filters(options.filters);
-        const std::string default_path = options.default_path.string();
+        const std::string default_path = utf8_path(options.default_path);
         const nfdu8filteritem_t* filter_data = filters.empty() ? nullptr : filters.data();
         const nfdfiltersize_t filter_count = static_cast<nfdfiltersize_t>(filters.size());
         switch (operation) {

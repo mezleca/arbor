@@ -7,6 +7,11 @@
 
 using namespace ui;
 
+static std::string utf8_path(const std::filesystem::path& path) {
+    const auto bytes = path.u8string();
+    return {bytes.begin(), bytes.end()};
+}
+
 class FileDialogButton final : public ButtonWidget {
 public:
     FileDialogButton() : ButtonWidget("select a file", {grow(), fit()}) {}
@@ -49,7 +54,7 @@ void FileDialogWidget::apply_theme_defaults(const Theme& theme) {
 FileDialogResult FileDialogWidget::show_dialog(FileDialogOperation operation, const FileDialogOptions& options) {
     FileDialogResult result = surface().file_dialog().show(operation, options);
     if (result.accepted()) {
-        if (!result.paths.empty()) set_value(result.paths.front().string());
+        if (!result.paths.empty()) set_value(utf8_path(result.paths.front()));
         if (m_on_select) m_on_select(result);
     }
     return result;
